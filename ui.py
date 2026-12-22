@@ -58,11 +58,13 @@ def scan(ranges=((LO, 0x33000000),)):
 
 
 class Near:
-    """Re-reads only the stretch of memory where the last full look found text; falls back to the full look when that goes blank."""
-    def __init__(self, ranges): self.ranges, self.span = ranges, None
+    """Re-reads only the stretch of memory where the last full look found text; looks at everything again when that goes blank, and at every third call
+    all the same: a question can come up outside the stretch while other words stay inside it."""
+    def __init__(self, ranges): self.ranges, self.span, self.n = ranges, None, 0
 
     def __call__(self):
-        if self.span:
+        self.n += 1
+        if self.span and self.n % 3:
             s = scan((self.span,))
             if s: return s
         s = scan(self.ranges)

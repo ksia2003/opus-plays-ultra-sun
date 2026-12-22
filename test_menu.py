@@ -60,6 +60,11 @@ def crystal():
     menu.bag = lambda: dict(z=[("Normalium Z", 1)]); G.party = lambda: [dict(name="Shade", hp=44, level=16, pp=[1], moves=[1], item=st["item"])]
     r = menu.use_item("Normalium Z", 1); return r["outcome"], r["changed"] and r["changed"][0].get("holds"), clock[0] < 12
 assert crystal() == ("used", "Normalium Z", True), crystal()
+
+# a question outside the stretch the quick look has settled on is seen within three looks
+full = [dict(low("Potion", 237, 18), addr=0x30100000, root=0x30100000), dict(low("Which Pokémon do you\nwant to use this item on?", 317, 4), addr=0x30600000, root=0x30600000)]; shown = [1]; REAL_SCAN = ui.scan
+ui.scan = lambda ranges: [i for i in full[:shown[0]] if any(lo <= i["addr"] < hi for lo, hi in ranges)]
+near = ui.Near(((0x30000000, 0x30800000),)); assert len(near()) == 1; shown[0] = 2; assert max(len(near()) for _ in range(3)) == 2; ui.scan = REAL_SCAN
 print("bag ok")
 
 # the Roto Loto as the recording of 12-23 shows it: his words, the wheel, his words again, the item, and the map with him still talking beside it

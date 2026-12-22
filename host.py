@@ -272,6 +272,7 @@ def _advance(seconds, scenes):
         if not w:
             quiet += 1
             if quiet == 1: since = time.time()
+            if log and log[-1].startswith("Please select a Pokémon to swap") and (t := [i["text"].replace("\n", " ") for i in ui.scan()]) and "Choose a Pokémon." in t: return dict(outcome="other_screen", text=t, log=log)      # the team, to touch the one that makes room
             if quiet % 3 == 2 and all(ui.find(x) for x in ("Next", "Cry", "Action")):      # the Pokedex page of a first catch
                 log.append(" | ".join(i["text"].replace("\n", " ") for i in ui.scan() if i["text"] not in ("Next", "Cry", "Action"))); boot.press("A", .1); time.sleep(1); quiet = 0; continue
             if quiet >= 2 and G.pos().any() and G.CAM.get() is not None:
