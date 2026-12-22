@@ -9,6 +9,9 @@ from boot import press, rd
 
 UI = ((0x30000000, 0x31200000),)
 LEARN = re.compile(r"Forget a move|Forget!|Give up on|Keep old moves|Should a move be|to forget another move|stop learning|Which move", re.I)
+# the game's own words (its text files 12 and 123): questions answered on the lower screen without a Yes or No, and what it says when it will not have an item or a ball
+ASK = re.compile(r"^(Switch Pokémon|Keep Battling|Use Next Pokémon|Add to your party|Send to a Box( as is)?|Place in your Bag|Please select a Pokémon to swap.*)$")
+NO = re.compile(r"^(No! You can.t catch|It.s no good!|It.s impossible to aim|You can.t throw a Poké Ball|You can.t catch Necrozma|There is no room left in the PC|The item can.t be used on|Kukui.s words echoed)")
 COMMAND = dict(pokemon=(40, 75), bag=(40, 160), fight=(290, 120), run=(160, 222))
 N = menu.N
 
@@ -39,17 +42,20 @@ def state(s=None):
     if not rec: return None
     top = [i for i in s if i["screen"] == "top"]; low = [i for i in s if i["screen"] == "bottom"]; t = [i["text"].replace("\n", " ") for i in low]
     msg = " ".join(i["text"].replace("\n", " ") for i in sorted(top, key=lambda i: i["y"]) if i["x"] < 20 and i["y"] > 185 and len(i["text"]) > 5 and i["w"] > 200)
-    foes = [i["text"] for i in top if i["y"] < 60 and i["x"] > 200 and len(i["text"]) > 2 and not i["text"].isdigit()]
-    mine = [i["text"] for i in top if i["y"] > 150 and i["w"] < 200 and len(i["text"]) > 2 and not i["text"].isdigit()]
+    ours, others = {r["name"] for i, r in rec.items() if 6 <= i < 12} | {p["name"] for p in G.party()}, {r["name"] for r in theirs}      # with two on a side the plates need not stand where a single one does: a name tells
+    foes = [i["text"] for i in top if (i["y"] < 60 and i["x"] > 200 or i["y"] < 100 and i["text"] in others) and len(i["text"]) > 2 and not i["text"].isdigit()]
+    mine = [i["text"] for i in top if (i["y"] > 150 or i["y"] > 100 and i["text"] in ours) and i["w"] < 200 and len(i["text"]) > 2 and not i["text"].isdigit()]
     if any(LEARN.search(i["text"]) for i in s): kind = "learn"      # its page of moves looks like the one for fighting
     elif any("Move info" in x for x in t): kind = "moves"
     elif any(x.startswith(("Choose a Pok", "Which Pok")) for x in t) or "Switch" in t: kind = "party"
+    elif any(ASK.match(x) for x in t): kind = "choice"
     elif "Poké Balls" in t: kind = "balls"
     elif bag_rows(low) and not _command_up(low): kind = "bag"
     elif "Yes" in t or any(i["text"] == "Yes" for i in top): kind = "choice"
     else: kind = "command" if _command_up(low) else None
     known = {N["moves"][k] for p in G.party() for k in p["moves"]}
     if kind != "moves" and (any(LEARN.search(i["text"]) for i in s) or sum(x in known for x in t) >= 4): kind = "learn"
+    if kind is None and len(q := _targets(s, dict(foes=foes, mine=mine), theirs)) > 1 and any(i["theirs"] for i in q): kind = "target"
     return dict(menu=kind, message=msg, foes=[dict(name=f, hp_ratio=_share(f, theirs)) for f in foes], mine=[dict(name=a, **next(({k: x[k] for k in ("hp", "max_hp")} for x in party_hp() if x["name"] == a), {})) for a in mine],
                 moves=[i["text"] for i in sorted(low, key=lambda i: i["y"]) if 160 < i["x"] < 180 and i["y"] < 200] if kind == "moves" else [], text=t)
 
@@ -86,7 +92,7 @@ def _to_command(tmax=20):
         still = still + 1 if b["message"] and b["message"] == last else 0; last = b["message"]
         if still > 5 and b["menu"] is None and not b["message"].startswith("What will"): press("A", .06); still = 0; continue      # a line that waits for a button
         bare = bare + 1 if b["menu"] is None and not b["message"] else 0
-        if b["menu"] in ("moves", "party", "bag", "balls") or bare > 12: press("B", .1); time.sleep(.6); bare = 0      # bare: an empty pocket shows no text at all
+        if b["menu"] in ("moves", "party", "bag", "balls", "target") or bare > 12: press("B", .1); time.sleep(.6); bare = 0      # bare: an empty pocket shows no text at all
         else: time.sleep(.2)
     return b
 
@@ -113,16 +119,24 @@ def _watch_fallen(zero):
         if zero[k] >= 3: FELL[k] = p
 
 
-def _targets(s, b):
-    """The names to pick from when more than one can be hit, left to right."""
-    n = {x["name"] for x in b["foes"] + b["mine"]}; return sorted((i for i in s if i["screen"] == "bottom" and i["text"] in n), key=lambda i: (i["x"], i["y"]))
+def _targets(s, b, theirs=None):
+    """The names to pick from when more than one can be hit: the foes from left to right, then our own side."""
+    name = lambda x: x["name"] if isinstance(x, dict) else x; ours = {name(x) for x in b["mine"]} | {p["name"] for p in G.party()} | {r["name"] for i, r in _records().items() if 6 <= i < 12}
+    them = {name(x) for x in b["foes"]} | {x["name"] for x in (foes() if theirs is None else theirs) if x["hp"]}
+    q = [dict(i, theirs=i["text"] in them and (i["text"] not in ours or i["y"] < 110)) for i in s if i["screen"] == "bottom" and i["text"] in ours | them]      # one name on both sides: the foes stand in the upper row
+    return sorted(q, key=lambda i: (not i["theirs"], i["x"], i["y"]))
 
 
 def _resolve(asked, wait=120, target=None):
     """Watch until the next decision; collects every line that was shown."""
     log, last, t0, gone, still, zero = [], "", time.time(), 0, 0, {}
     while time.time() - t0 < wait:
-        s = ui.scan(UI); b = state(s)
+        s = ui.scan(UI); no = [x for x in (i["text"].replace("\n", " ") for i in s) if NO.match(x)]
+        if no:                                       # the ball or the item stays in the bag: read the reason, and go back to where the turn is chosen
+            time.sleep(.6); press("A", .1); time.sleep(.6); b = _to_command(6)
+            if b and b["menu"] == "command": return dict(outcome="not_allowed", asked=asked, said=no, log=log)
+            return dict(outcome="question", asked=asked, said=no, log=log, text=b["text"] if b else no)
+        b = state(s)
         if b and not b["foes"] and not b["mine"] and not b["message"] and b["menu"] is None: b = None      # the records outlive the battle
         if b is None:
             gone += 1
@@ -131,7 +145,7 @@ def _resolve(asked, wait=120, target=None):
             if gone > 4:
                 t = [i["text"].replace("\n", " ") for i in ui.scan() if len(i["text"]) > 5]
                 if t and t[-1] not in log: log += [x for x in t if x not in log]
-                w = [i for i in ui.scan() if i["text"] in ("Yes", "No") or LEARN.search(i["text"])]
+                w = [i for i in ui.scan() if i["text"] in ("Yes", "No") or LEARN.search(i["text"]) or ASK.match(i["text"].replace("\n", " "))]
                 if w: return dict(outcome="question", asked=asked, log=log, text=t)
                 press("A", .08)
             time.sleep(.3); continue
@@ -150,8 +164,9 @@ def _resolve(asked, wait=120, target=None):
                     time.sleep(.15); b = state() or b
                 return dict(outcome="your_turn", asked=asked, log=log, battle={k: b[k] for k in ("foes", "mine")})
             if b["menu"] == "party": return dict(outcome="choose_next_pokemon", asked=asked, log=log, party=[dict(slot=i + 1, name=p["name"], hp=p["hp"], max_hp=p["max_hp"]) for i, p in enumerate(party_hp())])
+            if b["menu"] == "choice" and not any(x in ("Yes", "No") for x in b["text"]) and still < 3: time.sleep(.08); continue      # the sentence above the buttons is still being written
             if b["menu"] in ("choice", "learn"): return dict(outcome="question", asked=asked, log=log, text=b["text"])
-            if b["menu"] is None and b["text"] and still > 4 and (m.startswith("What will") and still > 12 or len(_targets(s, b)) > 1):
+            if b["menu"] == "target" and still > 4 or b["menu"] is None and b["text"] and m.startswith("What will") and still > 12:
                 if target is not None and (x := _targets(s, b)):
                     w = [i for i in x if i["text"] == target] if isinstance(target, str) else x[target - 1:target]
                     if w: ui.tap(w[0]["x"], w[0]["y"]); target, still = None, 0; time.sleep(.6); continue

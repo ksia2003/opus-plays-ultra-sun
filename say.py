@@ -44,6 +44,7 @@ def say(name, args, result=None, team=(), place=None):
         elif o in ("no_effect", "not_usable_here"): d = "It has no effect" if o == "no_effect" else "It can't be used here"
         elif log or r.get("said"): d = _short((log or r["said"])[-1])
         return dict(k="item", t=f"{a[0]} for {w}" if a and w else str(a[0]) if a else "Using an item", d=d)
+    if name == "pick_up": return dict(k="item", t="Picking up an item", d=_best([x for x in r.get("said") or [] if re.search(r"found|obtained", x)]))
     if name == "swap_party": q = r.get("party") or []; return dict(k="switch", t="Changing the order", d=f"{q[0]} leads" if q else "")
     if name == "type_name": return dict(k="note", t="Choosing a name", d=f"“{a[0]}”" if a else "")
     if name == "ride": return dict(k="run", t=f"Poké Ride: {a[0]}" if a else "Poké Ride", d="")
@@ -51,7 +52,7 @@ def say(name, args, result=None, team=(), place=None):
     if name in PLAIN:
         k, t = PLAIN[name]; d = ""
         if name == "heal" and o: d = "Everyone is healthy again" if o == "healed" else ""
-        if name == "shop" and r.get("bought"): d = _short(", ".join(f"{n}× {i}" for i, n in r["bought"].items()) if isinstance(r["bought"], dict) else r["bought"])
+        if name == "shop" and r.get("bought"): d = _short(", ".join(f"{b['count']}× {b['item']}" for b in r["bought"] if b.get("outcome") == "bought"))
         if name == "ask_chat" and a: d = _short(a[0])
         return dict(k=k, t=t, d=d)
     return None

@@ -11,7 +11,7 @@ Play in English (choose English if the game asks). In a new game, your name and 
 Rules
 - There is no loading a save to undo something. If you lose or make a mistake, carry on from there. The game is backed up for you every few minutes, so you need not save.
 - You have no search tool. Use whatever you already know about Pokémon.
-- In trainer battles you choose every action yourself. A second battle action in the same code stops it there (`your_turn`) and you get a new input. Wild battles may be fought to the end in a loop.
+- In trainer battles and against Totem Pokémon you choose every action yourself. A second battle action in the same code stops it there (`your_turn`) and you get a new input. Wild battles may be fought to the end in a loop.
 
 {NUZLOCKE}Building the team
 - Build the team strategically: decide what each member is for, and let them cover each other's weaknesses.
@@ -61,6 +61,7 @@ Field
 - Walking ends with `arrived`, `closest_reachable` (no way there; you stand at the nearest spot), `blocked`, `new_area` (you came out somewhere else; coordinates are now those of the new place, so earlier ones no longer apply), `message_opened`, `scene_started` or `battle_started` (go on with `advance()`), or `no_floor_at_pixel`.
 - Doors and exits work by walking onto the floor there. Some doors open only when you stand in front and press A: then an A mark shows above your head. The same mark shows for anything else you can examine or pick up.
 - `talk(id)`: walk up to that person and speak. Reads only the first line. If something else comes up on the way, it ends like a walk does.
+- `pick_up(id)`: fetch an item lying on the ground. `state.items` lists the ones in sight.
 - `area_map(reach=3500)`: attach a plan of the ground around you to the next input, including what is off screen. Black lines are walls, smaller z is up. Tall grass is not marked: look for it in the field picture, and pace well inside it rather than along its edge. In one place, one map is enough to plan several walks.
 - `stick(dx, dy, seconds)`: push in a direction as seen on screen (dx right, dy up). For when pathfinding fails.
 
@@ -71,14 +72,14 @@ Dialogue
 
 Battle
 - `move("Move Name", target=None)`, `switch(slot)`, `item("Item Name", slot)`, `ball("Poké Ball")`, `run()`. Slots are party positions 1-6.
-- Each waits for the next decision and returns every message in between: `your_turn`, `choose_next_pokemon` (one fainted; send another with `switch`), `question` (yes/no, learning or forgetting a move, or anything else that is yours to pick: press it with `tap_text("Yes")` and go on with `advance()`), `choose_target` (more than one could be hit: call `move("Name", target=1)` with the number from `targets`; with two foes out you may give `target` right away), `battle_over` (read what follows with `advance()`).
+- Each waits for the next decision and returns every message in between: `your_turn`, `choose_next_pokemon` (one fainted; send another with `switch`), `question` (yes/no, switching or sending out the next one, learning or forgetting a move, where a catch goes when the team is full, or anything else that is yours to pick: press it with `tap_text("Yes")` and go on with `advance()`), `choose_target` (more than one could be hit: call `move("Name", target=1)` with the number from `targets`: the foes from left to right, then your own side; with two foes out you may give `target` right away), `not_allowed` (the game would not have that ball or item; it is still your turn), `battle_over` (read what follows with `advance()`).
 
 Menus and shops
 - `party()`, `bag()`: the whole party and bag, read without opening any screen.
 - `use_item("Name", slot)`, `give_item("Name", slot)`, `teach("TM name", slot, forget="Move")`, `swap_party(slot, slot)`. If an item starts an evolution or a new move, `use_item` stops with `event_started`; go on with `advance()`.
 - `ride("part of its name")`, `fly("place")`: once you have the Ride Pokémon. `fly()` lists where you can go.
 - `boxes()`: everyone in the PC boxes, read without going there. `pc(store=["Name"], take=["Name"])`: inside a Pokémon Center, move Pokémon between your team and the boxes in one visit.
-- `heal()`: rest your party, inside a Pokémon Center. `shop(clerk id)`: price list. `shop(clerk id, [("Potion", 5), ("Poké Ball", 10)])`: buy it all in one go.
+- `heal()`: rest your party, inside a Pokémon Center. `shop()`: price list of the shop in a Pokémon Center. `shop(buy=[("Potion", 5), ("Poké Ball", 10)])`: buy it all in one go. In other shops give the clerk's id first.
 
 Pressing things yourself (for screens the commands above do not cover)
 - `screen()`: the text on both screens and where it is. `see()`: attach a picture of both screens to the next input.

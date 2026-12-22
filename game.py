@@ -217,6 +217,25 @@ def actors(p=None):
     return out
 
 
+EVENT = ("message_opened", "scene_started", "new_area")      # ways a walk ends that are not ours to press A at
+BALL = 0x1D                                  # the model of an item lying on the ground
+
+
+def items(p=None):
+    """What still lies on the ground of this map to be picked up: (id, place). The map keeps an object for each thing standing in it; its flag goes to 0 when taken."""
+    if not A.THINGS: return []
+    mark, lo, size = A.THINGS; d = rd(lo, size) or b""; mark = struct.pack("<I", mark); out, i, k = [], -1, -1      # k counts every thing on the map, readable or not, so that an id always means the same one
+    while (i := d.find(mark, i + 1)) >= 0:
+        if i % 4 or i + 0x60 > len(d): continue
+        k += 1
+        there, x, y, z = struct.unpack_from("<I3f", d, i + 0x10); r = struct.unpack_from("<I", d, i + 0x4C)[0]
+        if not 0x31000000 <= r < 0x34800000 or not all(map(math.isfinite, (x, y, z))) or not 1 < abs(x) < 1e6: continue
+        c = rd(r, 0x34)
+        if not c or struct.unpack_from("<I", c, 0x30)[0] != BALL or max(abs(a - b) for a, b in zip(struct.unpack_from("<3f", c, 4), (x, y, z))) > 1: continue
+        if there == 1: out.append((k, (x, y, z)))
+    return out
+
+
 # ---------------------------------------------------------------- one object that ties it together
 _N = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "names.json"), encoding="utf-8")); PLACES, ZONES = _N["met"], _N["zones"]      # zones: the name each zone of Ultra Sun's map shows (music/places.py reads it out of the game)
 _first = {}
@@ -315,12 +334,30 @@ class Game:
         r = self.go(f[0], f[2], f[1], skip=i)
         if r["outcome"] in ("message_opened", "scene_started", "new_area"): return dict(outcome=r["outcome"], text=self.dialog())      # something came up on the way
         p = pos(); d = math.hypot(f[0]-p[0], f[2]-p[2])
-        if d > 25: self.follow([p, f], 3)
+        w = self.follow([p, f], 3) if d > 25 else None
+        if w in EVENT: return dict(outcome=w, text=self.dialog())
         for _ in range(2):
             press("A", .1); t0 = time.time(); t = []
             while not t and time.time() - t0 < 1.6: time.sleep(.15); t = self.dialog()
             if t: break
         return dict(outcome="talking" if t else "no_reply", walked=r["outcome"], text=t)
+
+    def pick_up(self, i):
+        """Walk up to an item on the ground, turn to it and press A."""
+        f = dict(items()).get(i)
+        if f is None: return dict(outcome="no_such_item")
+        r = self.go(f[0], f[2], f[1])
+        if r["outcome"] in ("message_opened", "scene_started", "new_area"): return dict(outcome=r["outcome"])
+        for _ in range(3):
+            p = pos(); d = math.hypot(f[0]-p[0], f[2]-p[2])
+            if d > 400: return dict(outcome=r["outcome"], left=round(d), pos=p.round().tolist())
+            w = self.follow([p, f], .7) if d > 5 else None
+            if w in EVENT: return dict(outcome=w)
+            press("A", .1); t0 = time.time()
+            while time.time() - t0 < 1.5:
+                if windows(): return dict(outcome="talking")
+                time.sleep(.15)
+        return dict(outcome="not_picked_up", left=round(d), pos=pos().round().tolist())
 
     def dialog(self):
         w = windows(); return w[0] if w else []

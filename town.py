@@ -1,7 +1,7 @@
 """Pokemon Center and shop as single commands. Stand inside the building."""
 import struct
 from boot import time
-import game as G, menu, ui
+import game as G, menu, pcbox, ui
 from addr import A
 from boot import press, rd
 
@@ -18,8 +18,12 @@ def heal(g=None):
     g = g or G.Game(); hurt = [m["name"] for m in G.party() if m["hp"] < m["max_hp"]]
     n = [i for i, f in G.actors() if abs(f[0] - NURSE[0]) < 40 and abs(f[2] - NURSE[1]) < 40]
     if not n: return dict(outcome="no_nurse_here")
-    r = g.talk(n[0]); log = []
-    if r["outcome"] != "talking": return dict(outcome="nurse_not_reached", walked=r["walked"])
+    for k in range(2):                                  # from straight in front: coming from the right, the nearest floor is the PC's
+        r = g.go(2100, 2260); log = []
+        if r["outcome"] not in ("message_opened", "scene_started", "new_area"): r = g.talk(n[0])
+        if r["outcome"] == "talking" or not pcbox._title(): break
+        pcbox.close_pc()
+    if r["outcome"] != "talking": return dict(outcome="nurse_not_reached", walked=r.get("walked", r["outcome"]))
     for _ in range(4):
         r = g.advance(40); log += r["log"]
         if r["outcome"] == "choice" and any("rest your" in t for t in r["question"]): g.choose(0); time.sleep(.4); continue
@@ -64,9 +68,27 @@ def _line(tmax=6):
     return last
 
 
+COUNTER, CLERK = (2735.0, 1985.0), (2747.0, 1850.0)      # the Center's shop: Ultra Sun does not list its clerk among the people
+
+
+def _at_counter(g):
+    """Talk over the counter of a Pokemon Center's shop."""
+    if not any(abs(f[0] - NURSE[0]) < 40 and abs(f[2] - NURSE[1]) < 40 for _, f in G.actors()): return dict(outcome="no_shop_here", walked=None)
+    r = g.go(*COUNTER)
+    if r["outcome"] in ("message_opened", "scene_started", "new_area"): return dict(outcome=r["outcome"], walked=r["outcome"])
+    for _ in range(3):
+        p = G.pos(); w = g.follow([p, (CLERK[0], p[1], CLERK[1])], .8)
+        if w in G.EVENT: return dict(outcome=w, walked=w)
+        press("A", .1); t0 = time.time()
+        while time.time() - t0 < 2:
+            if G.windows(): return dict(outcome="talking")
+            time.sleep(.15)
+    return dict(outcome="no_reply", walked=r["outcome"])
+
+
 def _open(clerk, option, g):
-    r = g.talk(clerk)
-    if r["outcome"] != "talking": return dict(outcome="clerk_not_reached", walked=r["walked"])
+    r = g.talk(clerk) if clerk is not None else _at_counter(g)
+    if r["outcome"] != "talking": return dict(outcome="clerk_not_reached", walked=r.get("walked") or r["outcome"])
     for _ in range(3):
         r = g.advance(40)
         if r["outcome"] == "choice" and option in r["options"]: g.choose(r["options"].index(option)); return None
@@ -98,8 +120,9 @@ def _set_quantity(n):
     return _quantity()
 
 
-def shop(clerk, buy=None):
-    """Without buy: the full price list. buy = [("Potion", 5), ...] purchases them in one visit."""
+def shop(clerk=None, buy=None):
+    """Without buy: the full price list. buy = [("Potion", 5), ...] purchases them in one visit. The clerk of a Pokemon Center needs no id."""
+    if isinstance(clerk, (list, tuple)): clerk, buy = None, clerk
     g = G.Game(); err = _open(clerk, "Buy", g)
     if err: return err
     if not _until(_rows): s = [i["text"] for i in ui.scan()]; _leave(); return dict(outcome="list_did_not_open", screen=s)

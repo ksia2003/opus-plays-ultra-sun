@@ -2,6 +2,7 @@
 Pure bookkeeping: it is told what the game shows and answers whether a command may go ahead. The host asks it before acting."""
 import json, os
 
+TRIALS = {"Verdant Cavern": "Normalium Z", "Brooklet Hill - Totem’s Den": "Waterium Z", "Wela Volcano Park - Totem’s Den": "Firium Z", "Lush Jungle": "Grassium Z", "Hokulani Observatory": "Electrium Z", "Thrifty Megamart": "Ghostium Z"}      # the game allows no catch there until the trial is passed, and each trial ends with its crystal
 REVIVE = {"Revive", "Max Revive", "Revival Herb", "Sacred Ash", "Max Honey"}
 
 
@@ -28,18 +29,28 @@ class Rules:
         if new or party: self.save()
         return new
 
-    def meet(self, place, species, key, balls, number=None):
+    @staticmethod
+    def trial_on(place, items): return any(str(place).startswith(p) and z not in items for p, z in TRIALS.items())
+
+    def meet(self, place, species, key, balls, number=None, closed=False):
         """A wild battle began. The first Pokemon met in a place is the one that may be caught there; a species already owned does not use the place up,
         and nothing counts before the first ball is in the bag. From then on every place counts, balls left or not: coming without any is the player's own
-        doing, and must not be a way to look around for free. Returns whether this one may be caught."""
+        doing, and must not be a way to look around for free. closed: the game itself allows no catch now (a trial is on, or this is a totem), so nobody met here
+        is the first of the place. Returns whether this one may be caught."""
         self.battle = dict(place=place, key=str(key), may=False)
         if not place: self.battle.update(may=None); return None      # the place could not be read: do not guess, let it pass and say so
         self.armed = self.armed or bool(balls); p = self.places.get(str(place))
         if p: self.battle["may"] = p["key"] == str(key) and p["end"] == "open"
+        elif closed: self.battle["why"] = "trial"
         elif not self.armed: pass
         elif any(o["species"] in (species, number) for o in self.owned.values()): self.battle["why"] = "already own one"
         else: self.places[str(place)] = dict(species=species, key=str(key), end="open"); self.battle["may"] = True; self.save()
         return self.battle["may"]
+
+    def see_boxed(self, boxed):
+        """A catch that went straight to a box is ours too."""
+        for m in boxed: self.owned.setdefault(str(m["key"]), dict(name=m["name"], species=m["species"]))
+        self.save()
 
     def moved(self, key, place):
         """The catch written under a wrong place goes to the right one. True when something had to be moved."""
@@ -62,6 +73,7 @@ class Rules:
 
     def ball(self):
         if not self.battle or self.battle["may"] in (True, None): return None
+        if self.battle.get("why") == "trial": return "the game lets nobody be caught during a trial, nor a totem ever; this battle does not use up the place"
         return "you already own this species, so it does not count as this place's catch and may not be caught" if self.battle.get("why") else "only the first Pokemon met in each place may be caught, and this is not it"
 
     def heal(self, party): f = [m["name"] for m in party if str(m["key"]) in self.dead]; return "put the fallen in a PC box first: " + ", ".join(f) if f else None

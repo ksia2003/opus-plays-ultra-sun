@@ -14,6 +14,9 @@ assert r.meet(8, "Wingull", 53, 5) is False and "first" in r.ball(); r.over(Fals
 assert r.meet(24, "Wingull", 54, 5) is True; r.over(caught=True); assert r.places["24"]["end"] == "caught" and r.meet(24, "Abra", 55, 5) is False; r.over(False)
 assert r.meet(0, "Abra", 56, 5) is None and r.ball() is None                                                 # unknown place: not judged
 assert r.meet(30, "Zubat", 60, balls=0) is True and r.places["30"]["end"] == "open"; r.over(False); assert r.meet(30, "Abra", 61, 5) is False; r.over(False)      # running dry is no excuse
+T = "Verdant Cavern - Trial Site"; assert Rules.trial_on(T, set()) and not Rules.trial_on(T, {"Normalium Z"}) and not Rules.trial_on("Brooklet Hill", set()) and not Rules.trial_on(None, set())
+assert r.meet(T, "Rattata", 70, 5, closed=True) is False and T not in r.places and "trial" in r.ball(); r.over(False)      # the game itself allows no catch: the place stays open
+assert r.meet(T, "Rattata", 71, 5) is True and r.ball() is None; r.over(True); r.see_boxed([mon(71, 9, "Pip", "Rattata")]); assert r.meet(40, "Rattata", 72, 5) is False; r.over(False)      # one sent to a box is owned
 s = Rules(f); assert "2" in s.dead and s.places["24"]["end"] == "caught" and s.switch(B)                     # survives a restart
 assert s.lost([B], [A]) == "whiteout" and s.lost([B], []) == "over" and s.lost([A, B], []) is None
 print("nuzlocke rules ok")

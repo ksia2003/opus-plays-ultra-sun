@@ -25,7 +25,7 @@ class Stop(BaseException):
 
 
 class Run:
-    deadline = None; thread = None; log = []; images = []; acted = False; wild = False; options = []; intro = None; rules = None; sheet = None; known = None; due = []; filed = None; ask = None
+    deadline = None; thread = None; log = []; images = []; acted = False; wild = False; boss = False; options = []; intro = None; rules = None; sheet = None; known = None; due = []; filed = None; ask = None
 
 
 R = Run()
@@ -94,11 +94,12 @@ def _is_wild(b):
 
 def _heard(line):
     """The first line of a battle is up for a second at this speed: whoever sees it files it."""
-    if re.search(r"\bwild\b.*appeared|challenged by", line): _note_wild([line]); R.intro = line
+    if re.search(r"\bwild\b.*appeared|challenged by|aura flared to life", line): _note_wild([line]); R.intro = line
 
 
 def _note_wild(log, over=False):
-    if over: R.wild = False; _end(); return              # the next battle is a trainer's until its first line says otherwise
+    if any(re.search(r"\bTotem\b|aura flared to life", t) for t in log or []): R.boss = True
+    if over: R.wild = R.boss = False; _end(); return              # the next battle is a trainer's until its first line says otherwise
     for t in log or []:
         if re.search(r"\bwild\b", t, re.I): R.wild = True
         if re.search(r"challeng|would like to battle|sent out", t, re.I) and not re.search(r"\bwild\b", t, re.I): R.wild = False
@@ -123,9 +124,21 @@ def _settled(r):
     r["pos"] = G.pos().round().tolist(); return r
 
 
-def go(x, z, y=None): return _settled(g.go(x, z, y))
-def walk_to(px, py): return _settled(g.walk_to(px / K, py / K))
-def talk(id): return _settled(g.talk(id))
+def _afoot():
+    """A battle that ended with a catch and its naming ends without a word. Whoever walks is out of it."""
+    if (R.wild or R.boss or R.rules and R.rules.battle) and G.pos().any() and G.CAM.get() is not None and not _fight(): R.wild = R.boss = False; _end()
+
+
+def go(x, z, y=None): _afoot(); return _settled(g.go(x, z, y))
+def walk_to(px, py): _afoot(); return _settled(g.walk_to(px / K, py / K))
+def talk(id): _afoot(); return _settled(g.talk(id))
+
+
+def pick_up(id):
+    """Fetch an item lying on the ground (ids in state.items)."""
+    _afoot(); r = _settled(g.pick_up(id))
+    if r["outcome"] != "talking": return r
+    a = advance(40); return dict(outcome="picked_up" if any(re.search(r"found|obtained|put the", t) for t in a.get("log", [])) else a["outcome"], said=a.get("log", []), **({} if a["outcome"] == "can_walk" else {"then": a["outcome"]}))
 
 
 def _free():
@@ -231,7 +244,7 @@ def _advance(seconds, scenes):
                 log.append(" | ".join(i["text"].replace("\n", " ") for i in ui.scan() if i["text"] not in ("Next", "Cry", "Action"))); boot.press("A", .1); time.sleep(1); quiet = 0; continue
             if quiet >= 2 and G.pos().any() and G.CAM.get() is not None:
                 p = G.pos(); time.sleep(.2)                    # not while an event is walking us somewhere
-                if math.dist(G.pos(), p) < 1 and _free(): return dict(outcome="can_walk", log=log)
+                if math.dist(G.pos(), p) < 1 and _free(): _afoot(); return dict(outcome="can_walk", log=log)
             if quiet >= 3 and quiet % 3 == 0:
                 if _caption():
                     r = _captions(log)
@@ -299,7 +312,7 @@ def press(button, times=1):
 
 def stick(dx, dy, seconds=.5):
     """Push the circle pad as seen on screen: dx right, dy up, each -1 to 1."""
-    a = G.pos(); t0 = time.time()
+    _afoot(); a = G.pos(); t0 = time.time()
     while time.time() - t0 < min(seconds, 10): boot.inp(cp=(int(dx * 0x9A), int(dy * 0x9A))); time.sleep(.05)
     boot.inp(); time.sleep(.15); b = G.pos(); return dict(outcome="moved" if math.dist(a, b) > 5 else "did_not_move", pos=b.round().tolist())
 
@@ -354,11 +367,17 @@ def _begin():
     """The first look at a wild battle settles whether this one may be caught."""
     if not (R.rules and R.wild) or R.rules.battle: return
     m = G.mon(boot.rd(FOE, 0x1E4))
-    if m: R.rules.meet(_place(), N["species"][m["species"]], m["key"], sum(n for k, n in menu.bag()["items"] if "Ball" in k), m["species"])
+    if m: R.rules.meet(_place(), N["species"][m["species"]], m["key"], sum(n for k, n in menu.bag()["items"] if "Ball" in k), m["species"], R.boss or R.rules.trial_on(_place(), {k for k, _ in menu.bag()["z"]}))
 
 
 def _end():
-    if R.rules and R.rules.battle: R.rules.over(R.rules.battle["key"] in {str(m["key"]) for m in G.party() + pcbox.boxed()})
+    if not (R.rules and R.rules.battle): return
+    try: key, box = R.rules.battle["key"], pcbox.boxed()
+    except TypeError: R.rules.battle = None; return      # the boxes gave no answer: the place stays written as met, and turns to "caught" once the catch is seen among ours; the next battle must not inherit this one
+    R.rules.over(key in {str(m["key"]) for m in G.party() + box})
+    for m in box:
+        if str(m["key"]) not in R.rules.owned and N["met"].get(str(m["met"])): R.rules.moved(m["key"], N["met"][str(m["met"])])      # sent to a box with a full team: the same correction _judge makes for the team
+    R.rules.see_boxed(box)
 
 
 def _place():
@@ -391,7 +410,7 @@ def _forbidden(name, a):
 def _act(f):
     """Battle actions. Against a trainer each run makes one: the next turn is a new decision."""
     def w(*a, **k):
-        if R.acted and not R.wild and _fight(): raise Stop("your_turn")
+        if R.acted and (R.boss or not R.wild) and _fight(): raise Stop("your_turn")
         no = _forbidden(f.__name__, a or tuple(k.values()))
         if no: return dict(outcome="refused", why=no)
         _begin(); R.acted = True; r = f(*a, **k); _note_wild(r.get("log"), r["outcome"] == "battle_over"); _tell(r.get("log")); return r
@@ -457,7 +476,7 @@ def use_item(name, slot=None):
     return dict(outcome="refused", why=no) if no else menu.use_item(name, slot)
 
 
-COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
+COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
                 move=_act(fight.move), switch=_act(fight.switch), item=_act(fight.item), ball=_act(fight.ball), run=_act(fight.run),
                 use_item=use_item, teach=menu.teach, give_item=menu.give_item, swap_party=menu.swap_party, ride=menu.ride, fly=menu.fly, save_game=menu.save_game,
                 heal=heal, shop=town.shop, pc=pc, boxes=boxes, bag=bag, party=party, note_write=note_write, story=story, ask_chat=ask_chat, strategy_time=strategy_time, plan_write=plan_write)
@@ -605,7 +624,7 @@ def observe(images=()):
     """Where things stand now, in words; a picture only where words do not do."""
     s = dict(); pics = list(images); b = _fight()
     if b:
-        s.update(scene="battle", wild=R.wild, decision=b["menu"] or "none yet (advance() to go on)", foes=b["foes"], mine=b["mine"], message=b["message"])
+        s.update(scene="battle", wild=R.wild and not R.boss, **({"totem": True} if R.boss else {}), decision=b["menu"] or "none yet (advance() to go on)", foes=b["foes"], mine=b["mine"], message=b["message"])
         if b["moves"]: s["moves_shown"] = b["moves"]
         s["party"] = _names(fight.party_hp()); return s, pics
     w = G.windows(); m = G.CAM.get(); p = G.pos(); g.place = G.banner(True) or g.place
@@ -616,6 +635,9 @@ def observe(images=()):
             q = G.project(m, f)
             if math.dist((f[0], f[2]), (p[0], p[2])) < 3000: people.append(dict(id=i, x=round(f[0]), z=round(f[2]), away=round(math.dist((f[0], f[2]), (p[0], p[2]))), on_screen=bool(q and 0 < q[0] < 400 and 0 < q[1] < 240)))
         s.update(scene="field", pos=dict(zip("xyz", p.round().tolist())), people=sorted(people, key=lambda a: a["away"])[:12], **({"money": town.money()} if town.MONEY else {}))
+        with contextlib.suppress(Exception):                # what lies in sight, no more than the picture shows
+            seen = [dict(id=i, x=round(f[0]), z=round(f[2]), away=round(math.dist((f[0], f[2]), (p[0], p[2])))) for i, f in G.items(p) if (q := G.project(m, f)) and 0 < q[0] < 400 and 0 < q[1] < 240 and q[2] < 4000]
+            if seen: s["items"] = sorted(seen, key=lambda a: a["away"])
         if menu.ROTOM: s["rotom"] = menu.ROTOM[:8]
         if not any(k.startswith("both") for k, _ in pics): pics.append((f"upper screen now, {IMG[0]}x{IMG[1]}, yellow numbers = people ids", _jpeg(_field_picture())))
     else:
