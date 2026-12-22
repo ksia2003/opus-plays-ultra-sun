@@ -204,13 +204,31 @@ def item(name, slot):
         if f: break
     else:
         press("B", .1); time.sleep(.5); return dict(outcome="not_usable_here")
-    ui.tap(f[0]["x"], f[0]["y"]); time.sleep(.8)
-    u = [i for i in ui.scan(UI) if i["screen"] == "bottom" and i["text"].startswith("Use")]
-    if u: ui.tap(u[0]["x"], u[0]["y"]); time.sleep(.8)
-    if not menu._pick_bag_target(slot, lambda: ui.scan(UI)): _to_command(); return dict(outcome="target_not_selected")
-    time.sleep(.8); s = ui.scan(UI); t = [i["text"].replace("\n", " ") for i in s if i["screen"] == "bottom" and i["x"] < 40 and i["y"] < 40 and len(i["text"]) > 6]
+    low = lambda: [i for i in ui.scan(UI) if i["screen"] == "bottom"]
+
+    def until(want, tap):
+        """Touch, and see that the next page really came; touch again when it did not."""
+        for _ in range(4):
+            tap(); t0 = time.time()
+            while time.time() - t0 < 1.2:
+                r = want(low())
+                if r: return r
+                time.sleep(.1)
+    seen = lambda: [i["text"].replace("\n", " ") for i in low()][:14]
+    u = until(lambda q: [i for i in q if i["text"].startswith("Use")] or [i for i in q if i["text"].startswith("Which Pok")], lambda: ui.tap(f[0]["x"], f[0]["y"]))
+    if u and u[0]["text"].startswith("Use"): time.sleep(.3); u = until(lambda q: [i for i in q if i["text"].startswith("Which Pok")], lambda: ui.tap(u[0]["x"], u[0]["y"]))
+    if not u: w = seen(); _to_command(); return dict(outcome="target_not_selected", why="the item page did not lead on", screen=w)
+    who = G.party()[slot - 1]["name"]; names = [m["name"] for m in G.party()]; time.sleep(.4); last, stuck = None, 0      # the list stands in battle order, so the right one is known by its name
+    for _ in range(24):
+        q = low(); big = next((i for i in q if i["x"] == 40 and i["text"] in names), None)
+        if big is None: time.sleep(.2); continue
+        if big["text"] == who: press("A", .1); break
+        stuck = stuck + 1 if last == big["text"] else 0; last = big["text"]
+        press("DOWN" if stuck < 3 else "UP", .1); time.sleep(.4)
+    else: w = seen(); _to_command(); return dict(outcome="target_not_selected", why=f"{who} could not be reached", screen=w)
+    time.sleep(.8); t = [i["text"].replace("\n", " ") for i in low() if i["x"] < 40 and i["y"] < 40 and len(i["text"]) > 6]
     if any("effect" in x for x in t): _to_command(); return dict(outcome="no_effect", said=t)
-    return _resolve(f"{name} on slot {slot}")
+    return _resolve(f"{name} on {who}")
 
 
 def run():

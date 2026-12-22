@@ -63,8 +63,8 @@ def record():
     if free < 20 and on: call([("StopRecord",)]); log("only", free, "GB left on D: recording stopped, the stream goes on")
     if free >= 25 and not on: call([("StartRecord",)]); log("recording;", free, "GB free")
     if moving is None or moving.poll() is not None:
-        if moving is not None and moving.returncode: log("moving recordings failed:", (HERE / "runs/move.log").read_text()[-200:])
-        moving = subprocess.Popen(["pc-run", "bash", "-lc", f"mkdir -p '{FILES}'; rclone --config ~/.config/rclone/drive.conf move '{FILES}' 'drive:Gen7-UltraSun-recordings' --min-age 5m --bwlimit 2M --stats-one-line"], stdin=subprocess.DEVNULL, stdout=open(HERE / "runs/move.log", "w"), stderr=subprocess.STDOUT)
+        if moving is not None and moving.returncode and (HERE / "runs/move.log").read_text().strip(): log("moving recordings failed:", (HERE / "runs/move.log").read_text()[-200:])
+        moving = subprocess.Popen(["pc-run", "bash", "-lc", f"mkdir -p '{FILES}'; flock -n /tmp/gen7-move.lock rclone --config ~/.config/rclone/drive.conf move '{FILES}' 'drive:Gen7-UltraSun-recordings' --min-age 5m --bwlimit 2M --stats-one-line"], stdin=subprocess.DEVNULL, stdout=open(HERE / "runs/move.log", "w"), stderr=subprocess.STDOUT)
 
 
 def go_live(key, i, stream):
