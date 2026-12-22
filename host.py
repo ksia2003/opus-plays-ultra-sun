@@ -500,7 +500,7 @@ def _count(party, r):
 
 def _judge(party, r):
     new = [m for m in party if m["met"] and str(m["key"]) not in R.rules.owned and str(m["met"]) in N["met"]]
-    if new and g.place and N["met"][str(new[-1]["met"])] != g.place: _event(place_corrected=[g.place, N["met"][str(new[-1]["met"])]]); g.place = N["met"][str(new[-1]["met"])]
+    if new and R.rules.moved(new[-1]["key"], N["met"][str(new[-1]["met"])]): _event(place_corrected=[g.place, N["met"][str(new[-1]["met"])]])      # what it says itself about where it was met is the truth
     new = R.rules.see_party(party, _place())
     if new and isinstance(r, dict): r["fallen"] = [m["name"] for m in new]
     if isinstance(r, dict) and not R.rules.alive(party): r["run"] = R.rules.lost(party, pcbox.boxed())

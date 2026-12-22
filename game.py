@@ -224,11 +224,17 @@ for _k, _v in PLACES.items(): _first.setdefault(_v.split(" - ")[0], []).append(_
 _names = re.compile(b"(?:" + b"|".join(re.escape(n.encode("utf-16le")) for n in sorted(_first, key=len, reverse=True)) + b")\0\0")
 
 
+_zone = [None]                               # the last one read while we stood somewhere
+
+
 def zone_name():
-    """The name of the place we stand in, from the number of the map's zone. None where that number is not known (Sun)."""
+    """The name of the place we stand in, from the number of the map's zone. In a battle the number is gone (it reads 0, a real place), so the last one read
+    in the field stands. None where that number is not known (Sun)."""
     if not A.ZONE: return None
-    d = rd(A.ZONE, 2); z = struct.unpack("<H", d)[0] if d else 0xFFFF
-    return PLACES.get(str(ZONES[z])) if z < len(ZONES) else None
+    if pos().any():
+        d = rd(A.ZONE, 2); z = struct.unpack("<H", d)[0] if d else 0xFFFF
+        if z < len(ZONES): _zone[0] = PLACES.get(str(ZONES[z]))
+    return _zone[0]
 
 
 def banner(wide=False):

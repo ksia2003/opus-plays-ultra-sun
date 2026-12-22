@@ -41,6 +41,12 @@ class Rules:
         else: self.places[str(place)] = dict(species=species, key=str(key), end="open"); self.battle["may"] = True; self.save()
         return self.battle["may"]
 
+    def moved(self, key, place):
+        """The catch written under a wrong place goes to the right one. True when something had to be moved."""
+        was = next((k for k, p in self.places.items() if p["key"] == str(key)), None)
+        if was is None or was == place: return False
+        self.places[place] = self.places.pop(was); self.save(); return True
+
     def called(self, key):
         """An ally the wild one called in is never the first of its place."""
         if self.battle: self.battle["ally"] = str(key)
