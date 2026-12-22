@@ -64,6 +64,7 @@ class Met(Walk):
     def follow(self, pts, tmax=40): r = super().follow(pts, tmax); return "message_opened" if self.tries == 2 else r      # someone speaks to us as we step back
 w = Met([(1000, 200, 60)]); G.pos = lambda: w.at.copy(); assert w.go(1800, 200)["outcome"] == "message_opened"
 assert walk([(1000, y, 80) for y in range(0, 1300, 60)])[0] == "blocked" and walk([(1800, 200, 100)]) == ("blocked", 1)
+n = walk([(1000, y, 80) for y in range(0, 1300, 60)])[1]; assert n <= 7, n
 
 # through a door: what is up when we get there decides, and A is pressed only at a door that wants it
 put(A.ZONE, "H", 62); doors([exit_, front]); G._door_at[0] = None; put(A.DOORS, "I", p); clock = [0.0]; W = dict()

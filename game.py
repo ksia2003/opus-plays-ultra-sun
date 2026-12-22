@@ -387,14 +387,15 @@ class Game:
             more, ok2 = g.path(p, q, [f for i, f in actors(p) if i != skip], 3500)
             if ok2: pts, ok = more, True
         if not pts: return dict(outcome="no_floor_here")
-        r = self.follow(pts); e = pos(); snags = []
+        r = self.follow(pts); e = pos(); snags, stuck = [], []
         while r == "blocked" and len(snags) < 3 and not self.hold and e.any() and math.hypot(x - e[0], z - e[2]) > 160:      # something the ground plan does not show: go round the spot. Close to the goal it is the goal itself, or a person, that stops us
             snags.append((e[0] + 70 * self.aim[0], e[1], e[2] + 70 * self.aim[1])); a = self.aim
             w = self.follow([e, (e[0] - 90 * a[0], e[1], e[2] - 90 * a[1])], 1); e = pos()      # a step back first: hard against it every way out is blocked too
             if w in EVENT or not e.any(): r = w if w in EVENT else "scene_started"; break
             more, way = self.ground.path(e, q, [f for i, f in actors(e) if i != skip] + snags)
             if len(more) < 2 or ok and not way: break
-            pts = pts + more; r = self.follow(more); e = pos()
+            stuck.append(snags[-1]); pts = pts + more; r = self.follow(more); e = pos()
+            if r == "blocked" and len(stuck) > 1 and all(math.hypot(e[0] - s[0], e[2] - s[2]) < 200 for s in stuck): break      # twice round and still at the same spot: too narrow, not something to step past
         return dict(outcome=r if ok or r != "arrived" else "closest_reachable", left=round(math.hypot(x-e[0], z-e[2])), pos=e.round().tolist(), legs=len(pts) - 1)
 
     def walk_to(self, px, py):
