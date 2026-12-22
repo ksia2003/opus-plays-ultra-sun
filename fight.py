@@ -93,8 +93,8 @@ def _to_command(tmax=20):
 def _back():
     """Control is really back: we stand somewhere, a field camera looks at us, and it is still so a moment later. The camera often
     lives at a new address after a battle, so it is looked for afresh, not only where it was."""
-    for _ in range(2):
-        if not G.pos().any() or G.CAM.get() is None or not menu.in_field() or menu.picture().getpixel((160, 20))[2] > 235: return False
+    for k in range(2):
+        if not G.pos().any() or G.CAM.get() is None or k == 0 and not menu.in_field() or menu.picture().getpixel((160, 20))[2] > 235: return False
         time.sleep(.35)
     return True
 
