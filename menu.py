@@ -220,7 +220,9 @@ def use_item(name, slot=None):
     said, before, t0, chosen, again = [], G.party(), time.time(), False, 0
     time.sleep(.6)
     while time.time() - t0 < 25:
-        s = look(); low = texts(s, "bottom")
+        s = ui.scan(MENU) if chosen else look(); low = texts(s, "bottom")      # what is said after the choice can stand outside the stretch the quick look has settled on
+        yes = [i for i in s if i["text"] == "Yes"]
+        if yes and chosen and name.endswith(" Z"): ui.tap(yes[0]["x"], yes[0]["y"]); time.sleep(.9); continue      # "already holding ...: swap them?"
         if any("Which Pok" in t for t in low):
             if chosen:                              # the prompt stays up while the choice sinks in, and comes back when more are left
                 if said or G.party() != before or time.time() - chosen > 9: break
@@ -240,7 +242,7 @@ def use_item(name, slot=None):
         if said and time.time() - t0 > 15: break
         time.sleep(.2)
     after = G.party(); close_all()
-    ch = [dict(slot=i + 1, name=a["name"], hp=[b["hp"], a["hp"]], level=[b["level"], a["level"]]) for i, (b, a) in enumerate(zip(before, after)) if (b["hp"], b["level"], b["pp"], b["moves"]) != (a["hp"], a["level"], a["pp"], a["moves"])]
+    ch = [dict(slot=i + 1, name=a["name"], hp=[b["hp"], a["hp"]], level=[b["level"], a["level"]], **({"holds": N["items"][a["item"]] if a["item"] else None} if b.get("item") != a.get("item") else {})) for i, (b, a) in enumerate(zip(before, after)) if any(b.get(k) != a.get(k) for k in ("hp", "level", "pp", "moves", "item"))]
     return dict(outcome="used" if ch or any("no" not in m and "won" not in m for m in said) else "no_effect", said=said, changed=ch, left=dict(sum(bag().values(), [])).get(name, 0))
 
 

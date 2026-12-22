@@ -10,7 +10,7 @@ import datetime, json, subprocess, sys, time, urllib.request
 import vote
 from obs import PS, call, pc
 from poll import HERE, yt
-STATE, ID = HERE / "runs/live.json", HERE / "runs/youtube-id"; SCENE, HOURS = "Gen7 Live", None; FILES, moving = "/mnt/d/Videos/Gen7", None; room = None      # room: GB left on the PC's C drive
+STATE, ID = HERE / "runs/live.json", HERE / "runs/youtube-id"; SCENE, HOURS = "Gen7 Live", None; FILES, moving = "/mnt/d/Videos/Gen7", None; room = video = None      # room: GB left on the PC's C drive
 OBS = "C:\\Users\\player\\.herta-bb2\\broadcast\\start-obs.ps1"
 FAIL = (Exception, SystemExit)          # yt.call answers an HTTP error with SystemExit
 
@@ -59,8 +59,8 @@ def music():
 
 def record():
     """The whole broadcast is kept: an hour a file on the PC, moved to the owner's Drive and only then deleted here. Never in the way of the stream."""
-    global moving, room
-    c = pc("bash", "-c", "df --output=avail -BG /mnt/c | tail -1", data="").strip().rstrip("G"); room = int(c) if c.isdigit() else None      # the emulator's backups go there
+    global moving, room, video
+    c = pc("bash", "-c", "df --output=avail -BG /mnt/c | tail -1", data="").strip().rstrip("G"); room = int(c) if c.isdigit() else None; g = pc("/mnt/c/Windows/System32/nvidia-smi.exe", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits", data="").strip().split(","); video = round(int(g[0]) / int(g[1]), 2) if len(g) == 2 and g[0].strip().isdigit() else None      # the emulator's backups go there
     free = int(pc("bash", "-c", "df --output=avail -BG /mnt/d | tail -1", data="").strip().rstrip("G") or 0); on = call([("GetRecordStatus",)])[0]["outputActive"]
     if free < 20 and on: call([("StopRecord",)]); log("only", free, "GB left on D: recording stopped, the stream goes on")
     if free >= 25 and not on: call([("StartRecord",)]); log("recording;", free, "GB free")
@@ -146,7 +146,7 @@ def keep(every=20):
                 r = part("youtube", youtube); now = (r, bool(o and o["outputActive"]))
                 if now != last: log("youtube", r, "| obs sending", now[1], "| skipped frames", o and o["outputSkippedFrames"], "of", o and o["outputTotalFrames"]); last = now
                 part("music", music); part("twitch", twitch)
-                (HERE / "runs/pulse.json").write_text(json.dumps(dict(at=time.time(), youtube=r, sending=now[1], skipped=o and o["outputSkippedFrames"], frames=o and o["outputTotalFrames"], c_free=room)))
+                (HERE / "runs/pulse.json").write_text(json.dumps(dict(at=time.time(), youtube=r, sending=now[1], skipped=o and o["outputSkippedFrames"], frames=o and o["outputTotalFrames"], c_free=room, video=video)))
             if turn % 15 == 0 or turn == 3: part("recording", record)
         time.sleep(every)
 

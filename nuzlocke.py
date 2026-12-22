@@ -25,7 +25,7 @@ class Rules:
             k = str(m["key"]); self.owned[k] = dict(name=m["name"], species=m["species"])
             if m["hp"] == 0 and k not in self.dead: self.dead[k] = dict(name=m["name"], species=m["species"], level=m["level"], where=where); new.append(self.dead[k])
         for p in self.places.values():
-            if p["end"] == "open" and p["key"] in self.owned: p["end"] = "caught"
+            if p["end"] != "caught" and p["key"] in self.owned: p["end"] = "caught"      # also when the battle was closed before the catch had been put anywhere (a full team is asked first)
         if new or party: self.save()
         return new
 
@@ -50,6 +50,8 @@ class Rules:
     def see_boxed(self, boxed):
         """A catch that went straight to a box is ours too."""
         for m in boxed: self.owned.setdefault(str(m["key"]), dict(name=m["name"], species=m["species"]))
+        for p in self.places.values():
+            if p["key"] in self.owned: p["end"] = "caught"
         self.save()
 
     def moved(self, key, place):

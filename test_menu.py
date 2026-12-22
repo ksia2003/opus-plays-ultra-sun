@@ -9,7 +9,7 @@ REAL_OPEN = menu._open_item
 low = lambda t, x, y: dict(text=t, x=x, y=y, screen="bottom", w=100, h=20, name="", root=0, addr=0)
 def run(misses, deaf):
     st = dict(page="menu", hp=22, taps=[], a=0); clock[0] = 0.0
-    def look():
+    def look(*r):
         sleep(.02)
         if st["page"] == "menu": return [low("What do you want to do with\nthe Potion?", 6, 24), low("Use this item", 295, 139), low("Give to Pokémon", 295, 167)]
         if st["page"] == "who": return [low("Which Pokémon do you\nwant to use this item on?", 317, 4), low("Aria", 40, 12)]
@@ -36,7 +36,7 @@ def bag_opens(first):
     """The bag comes up on one pocket; the item lies in another. An empty pocket shows no SORT."""
     st = dict(tab=None, pressed=[]); clock[0] = 0.0; top = lambda t, x, y, w=100: dict(low(t, x, y), screen="top", w=w)
     menu.bag = lambda: dict(medicine=[("Potion", 5), ("Antidote", 1)], berries=[])
-    def look():
+    def look(*r):
         sleep(.02)
         if st["tab"] is None: return []
         if st["tab"] == "berries": return [top("Berries", 200, 14), top("MONEY", 6, 202), low("Empty", 230, 120)]
@@ -47,6 +47,19 @@ def bag_opens(first):
 import os
 if menu.POCKETS:
     for first in ("medicine", "berries"): r, st = bag_opens(first); assert r == (True, None) and st["pressed"] == ["A"], (first, r, st)
+
+def crystal():
+    """The words after the choice are only in the full look, and there is a question about swapping."""
+    st = dict(page="who", item=1, taps=[]); clock[0] = 0.0; Z = next(i for i, n in enumerate(menu.N["items"]) if n == "Normalium Z"); prompt = [low("Which Pokémon do you\nwant to use this item on?", 317, 4), low("Shade", 40, 10)]
+    def full(*r):
+        sleep(.1); return {"who": prompt, "words": [low("The Normalium Z will be given to", 6, 14), low("the Pokémon so that the Pokémon can use", 6, 34)], "swap": [low("Shade is already holding a Quick Claw.", 6, 14), low("Yes", 295, 107), low("No", 295, 135)]}[st["page"]]
+    def press(b, h=0):
+        if b == "A": st["page"] = {"who": "words", "words": "swap"}.get(st["page"], st["page"])
+    def tap(x, y): st["taps"].append(y); st.update(page="who", item=Z) if st["page"] == "swap" and y == 107 else None
+    menu.look = lambda: (sleep(.02), prompt if st["page"] == "who" else [])[1]; ui.scan = full; ui.tap = tap; menu.press = press; menu._open_item = lambda n: (True, None); menu._action = lambda l: None; menu.close_all = lambda: True; menu.in_field = lambda: False
+    menu.bag = lambda: dict(z=[("Normalium Z", 1)]); G.party = lambda: [dict(name="Shade", hp=44, level=16, pp=[1], moves=[1], item=st["item"])]
+    r = menu.use_item("Normalium Z", 1); return r["outcome"], r["changed"] and r["changed"][0].get("holds"), clock[0] < 12
+assert crystal() == ("used", "Normalium Z", True), crystal()
 print("bag ok")
 
 # the Roto Loto as the recording of 12-23 shows it: his words, the wheel, his words again, the item, and the map with him still talking beside it

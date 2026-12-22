@@ -77,6 +77,7 @@ Battle
 - Each waits for the next decision and returns every message in between: `your_turn`, `choose_next_pokemon` (one fainted; send another with `switch`), `question` (yes/no, switching or sending out the next one, learning or forgetting a move, where a catch goes when the team is full, or anything else that is yours to pick: press it with `tap_text("Yes")` and go on with `advance()`), `choose_target` (more than one could be hit: call `move("Name", target=1)` with the number from `targets`: the foes from left to right, then your own side; with two foes out you may give `target` right away), `not_allowed` (the game would not have that ball or item; it is still your turn), `battle_over` (read what follows with `advance()`).
 
 Menus and shops
+- A Z-Crystal is given with `use_item("Normalium Z", slot)`, not with `give_item`.
 - `party()`, `bag()`: the whole party and bag, read without opening any screen.
 - `use_item("Name", slot)`, `give_item("Name", slot)`, `teach("TM name", slot, forget="Move")`, `swap_party(slot, slot)`. If an item starts an evolution or a new move, `use_item` stops with `event_started`; go on with `advance()`.
 - `ride("part of its name")`, `fly("place")`: once you have the Ride Pokémon. `fly()` lists where you can go.

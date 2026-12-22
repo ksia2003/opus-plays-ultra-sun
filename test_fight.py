@@ -21,6 +21,8 @@ b = fight.state(); assert b["menu"] == "target", b; assert [f["name"] for f in b
 r = fight._resolve("Water Gun", 20); assert r["outcome"] == "choose_target" and r["targets"] == ["Yungoos", "Gumshoos", "Aria", "Volta"], r
 fight._resolve("Water Gun", 3.0, target=2); assert TAPPED[0] == (240, 60), TAPPED; TAPPED.clear()
 fight._resolve("Water Gun", 3.0, target="Yungoos"); assert TAPPED[0] == (80, 60), TAPPED; TAPPED.clear()
+full = SCREEN[0]; SCREEN[0] = [P("Gumshoos", 330, 20), P("Aria", 60, 170), low("Gumshoos", 240, 60), low("Aria", 80, 150)]; gone = rec.pop(18); fight._resolve("Water Gun", 3.0); assert TAPPED[0] == (240, 60), TAPPED      # one foe left: no question about it
+TAPPED.clear(); rec[18] = gone; SCREEN[0] = full
 assert "B" not in PRESSED; fight._to_command(.1); assert "B" in PRESSED; PRESSED.clear()                                    # a second move() finds its way out of the page
 
 rec[0]["hp"] = 0                                                                                                        # the first death, in a wild battle
