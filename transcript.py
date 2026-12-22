@@ -45,8 +45,8 @@ class Captions:
 
 def interpret(at):
     """Beside the main loop: new words are put into Korean as they come."""
-    from korean import translate
-    cap = Captions()
+    from korean import Interpreter
+    cap, translate = Captions(), Interpreter(); translate.open()
     while True:
         try:
             rows, at = entries(at); rows = [e for e in rows if e["k"] in ("play", "handoff") and e["text"].strip()]
@@ -57,7 +57,7 @@ def interpret(at):
                         KO[e["n"], e["k"]] = k
                         if e["k"] == "play" and time.time() - e["t"] < 60: cap.send(e["t"], k)
         except Exception as e: print(time.strftime("%H:%M:%S"), "interpreter:", type(e).__name__, str(e)[:150], flush=True)
-        seen[0] = at; time.sleep(3)
+        seen[0] = at; time.sleep(.4)
 
 
 def write(path, rows): p = OUT / path; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
