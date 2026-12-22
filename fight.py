@@ -61,13 +61,14 @@ def state(s=None):
 
 
 def party_hp():
-    """The team with its HP as the battle has it: by place in the team, checked by species and full HP."""
-    r = _records(); out = []
+    """The team with its HP as the battle has it: by place in the team, checked by species. A level gained in the middle of a battle raises the full HP
+    there at once, while the party's own record hears of it, and of every blow since, only when the battle is over."""
+    r = _records(); out = []; fits = lambda x, p: x["species"] == p["species"] and x["max_hp"] >= p["max_hp"]
     for i, p in enumerate(G.party()):
         x = r.get(i)
-        if not x or (x["species"], x["max_hp"]) != (p["species"], p["max_hp"]):
-            same = [y for k, y in r.items() if k < 6 and (y["species"], y["max_hp"]) == (p["species"], p["max_hp"])]; x = same[0] if len({y["hp"] for y in same}) == 1 else None
-        out.append(dict(p, hp=x["hp"]) if x else p)
+        if not x or not fits(x, p):
+            same = [y for k, y in r.items() if k < 6 and fits(y, p)]; x = same[0] if len({(y["hp"], y["max_hp"]) for y in same}) == 1 else None
+        out.append(dict(p, hp=x["hp"], max_hp=x["max_hp"]) if x else p)
     return out
 
 

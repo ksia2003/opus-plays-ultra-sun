@@ -30,6 +30,11 @@ SCREEN[0] = plates[:1] + [low("Which Pokémon will you battle with?", 20, 10), l
 r = fight._resolve(None, 20); assert r["outcome"] == "choose_next_pokemon" and r["party"][0]["hp"] == 0, r
 rec[0]["hp"] = 35
 
+rec[0].update(hp=21, max_hp=42); SCREEN[0] = plates                                                                     # a level gained in the middle of a battle: the blows after it still show
+assert [(m["name"], m["hp"], m["max_hp"]) for m in fight.party_hp()] == [("Aria", 21, 42), ("Volta", 27, 27)] and fight.state()["mine"][0]["hp"] == 21, fight.party_hp()
+rec[0]["hp"] = 0; fight.FELL.clear(); [fight._watch_fallen(z) for z in [{}] for _ in range(3)]; assert list(fight.FELL) == ["1"]      # and so does a death
+rec[0].update(hp=35, max_hp=35); fight.FELL.clear()
+
 for t in (["Add to your party", "Send to a Box"], ["Switch Pokémon", "Keep Battling"], ["Yes", "No"]):
     SCREEN[0] = [low(x, y=80 + 50 * k) for k, x in enumerate(t)]; r = fight._resolve("throw Poké Ball", 20); assert r["outcome"] == "question" and r["text"] == t and not PRESSED, (r, PRESSED)
 REFUSAL = [low("No! You can’t catch any Pokémon until you\nfinish the trial!", 20, 20)]
