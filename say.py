@@ -31,6 +31,7 @@ def say(name, args, result=None, team=(), place=None):
     if name == "talk":
         t = r.get("text") or []; n = t[0] if len(t) > 1 and len(t[0]) <= 14 and t[0][-1:] not in ".!?…," else ""
         return dict(k="talk", t=f"Talking to {n}" if n else "Talking to someone", d="Nobody answers" if o in ("no_reply", "nobody_there") else "")
+    if name == "advance" and result is not None and not log: return None          # nothing was said
     if name == "advance": return dict(k="talk", t="Reading", d=_best(log) if any(TOLD.search(x) for x in log) else _short(log[-1]) if log else "")
     if name == "choose": return dict(k="talk", t="Answering", d=f"“{_short(r['option'], 60)}”" if r.get("option") else "")
     if name == "move": return dict(k="battle", t=str(a[0]) if a else "Attack", d=_best([x for x in log if not re.search(r" used ", x)] or log))

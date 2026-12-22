@@ -13,7 +13,7 @@ for f in sorted(glob.glob("runs/t[37]/calls.jsonl")):
             try: r = json.loads(m[3])
             except ValueError: r = None
             say(m[1], a, None, team); x = say(m[1], a, r, team, "Route 1")
-            if m[1] not in QUIET and m[1] not in ("stick",): assert x and x["t"], c
+            if m[1] not in QUIET and m[1] not in ("stick", "advance"): assert x and x["t"], c
             if x: assert isinstance(x["d"], str) and "None" not in x["t"] + x["d"], (c, x); seen.setdefault((x["t"], bool(x["d"])), x["d"])
 if len(sys.argv) > 1:
     for (t, _), d in seen.items(): print(f"{t:34} {d}")
