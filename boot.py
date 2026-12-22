@@ -79,7 +79,24 @@ def screens():
     if im.size[0]==1280: return im.crop((0,0,960,576)),im.crop((960,0,1280,240))
     if im.size[0]==1920: return im.resize((960,576),Image.BILINEAR,(0,0,1440,864)),im.resize((320,240),Image.BOX,(1440,0,1920,360))
     k=im.size[0]/400; return im.crop((0,0,int(400*k),int(240*k))).resize((960,576)),im.crop((int(40*k),int(240*k),int(360*k),int(480*k))).resize((320,240))
+latest=[0,None]                      # when the meter last asked, and what it heard
+def meter(file,every=1.0,stop=lambda:False):
+    """Runs in a thread of its own, on a socket of its own: how many frames a second the game draws, for the page, once a second. The emulator starts
+    counting anew at each question, so everybody else is given the meter's last answer instead of asking too."""
+    q=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); q.settimeout(1.0); k=0
+    while not stop():
+        _real.sleep(every); k+=1
+        try:
+            q.sendto(struct.pack("<4I",2,k,7,8)+struct.pack("<2I",1,0),A)
+            while True:
+                r,_a=q.recvfrom(4096)
+                if struct.unpack_from("<I",r,4)[0]==k: break
+            p=[round(x,3) for x in struct.unpack_from("<10d",r,16)]; latest[:]=_real.time(),p
+            with open(file+".new","w") as f: json.dump(dict(fps=round(p[0]),at=_real.time()),f)
+            os.replace(file+".new",file)
+        except (OSError,struct.error,ValueError): pass                 # no answer, or the page is reading the file this instant
 def perf():
+    if latest[1] and _real.time()-latest[0]<1.6: return list(latest[1])
     r=rq(7,struct.pack("<2I",1,0)); return None if not r else [round(x,3) for x in struct.unpack_from("<10d",r)]
 def procs():
     r=rq(3,struct.pack("<2I",0,100))

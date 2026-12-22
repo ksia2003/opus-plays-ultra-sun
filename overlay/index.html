@@ -27,6 +27,7 @@ body.preview { background: #54708a; }
 #clock .d { display: inline-block; width: .62em; text-align: center; }
 #clock span + span:not(.d) { margin-left: 10px; }
 #rules { position: absolute; left: 10px; top: 3px; height: 28px; z-index: 4; font: 22px/28px "Galmuri11"; color: #ff5b5b; white-space: nowrap; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000, 0 2px 0 #000; }
+#fps { position: absolute; right: 330px; top: 3px; height: 28px; z-index: 4; font: 700 22px/28px "Galmuri11"; color: #fff; white-space: nowrap; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000, 0 2px 0 #000; }
 #side { position: absolute; left: 960px; top: 240px; width: 320px; height: 480px; background: var(--bg); padding: 6px 0 0 6px; display: flex; flex-direction: column; gap: 6px; }
 #think { min-height: 132px; max-height: 312px; flex: none; padding: 10px 12px; background: var(--panel); overflow: hidden; }
 #think img { float: left; width: 66px; height: 72px; margin: -4px 8px 0 -6px; object-fit: contain; }
@@ -55,6 +56,7 @@ body.preview { background: #54708a; }
 </style></head>
 <body>
 <div id="rules"></div>
+<div id="fps"></div>
 <div id="board"></div>
 <div id="poll"></div>
 <div id="rest"><img src="img/pet/waiting/00.png" width="132" height="144" alt="">Back in a moment</div>
@@ -64,7 +66,7 @@ body.preview { background: #54708a; }
 "use strict";
 const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), DATA = Q.get("data") || "data/state.json";
 if (Q.has("preview")) document.body.classList.add("preview");
-let S = null;
+let S = null, F = null;                              // F: frames a second, measured by the host once a second
 document.documentElement.style.zoom = innerWidth / 1280;            // drawn for 1280x720, shown at any 16:9 size
 
 const TOOL_ICONS = {
@@ -119,10 +121,12 @@ function draw() {
   else if (P) { put($("board"), `<h1>The plan${P.n ? ` #${P.n | 0}` : ""}</h1><div class="plan">${esc(P.text)}</div>`); const e = $("board").querySelector(".plan"); if (e && e._t !== P.text) { e._t = P.text; for (const px of [16, 14.5, 13, 12, 11]) { e.style.fontSize = px + "px"; if (e.scrollWidth <= e.clientWidth) break; } } }
   const left = S.soon ? Math.max(0, Math.round(S.soon - Date.now() / 1000)) : 0;      // S.soon: the moment the real run begins
   put($("rules"), S.soon ? `Rehearsal. The real run starts ${left ? `in ${Math.floor(left / 60)}:${p(left % 60)}` : "any moment now"}` : "Rules: Nuzlocke · No reloads · No guides · No human input");
+  put($("fps"), F && F.fps > 0 && !S.rest && !S.down && Math.abs(Date.now() / 1000 - F.at) < 4 ? `${F.fps | 0}/60` : "");
   const v = S.poll; $("poll").classList.toggle("on", !!v);
   if (v) { const all = Math.max(1, v.counts.reduce((a, b) => a + b, 0)); put($("poll"), esc(v.question) + v.options.map((o, i) => `<div class="o"><i style="width:${100 * v.counts[i] / all}%"></i><b>${i + 1}. ${esc(o)}</b><b>${v.counts[i]}</b></div>`).join("") + `<div class="t">YouTube: tap the poll · Twitch: type the number · ${v.left}s</div>`); } $("rest").classList.toggle("on", !!(S.rest || S.down));
   const n = Math.floor(Date.now() / 150) % 6; const f = `img/pet/${S.busy ? "idle" : "review"}/${p(n)}.png`; if (!$("pet").src.endsWith(f)) $("pet").src = f;
 }
 async function poll() { try { S = JSON.parse(await (await fetch(DATA + "?" + Date.now(), { cache: "no-store" })).text()); } catch { } }
-setInterval(poll, 400); setInterval(draw, 150); poll();
+async function meter() { try { F = JSON.parse(await (await fetch(DATA.replace(/[^/]*$/, "fps.json") + "?" + Date.now(), { cache: "no-store" })).text()); } catch { } }
+setInterval(meter, 1000); setInterval(poll, 400); setInterval(draw, 150); poll();
 </script></body></html>

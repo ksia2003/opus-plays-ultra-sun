@@ -749,4 +749,4 @@ class Handler(socketserver.StreamRequestHandler):
 
 if __name__ == "__main__":
     server = Server(("127.0.0.1", PORT), Handler)      # a second host fails here, before it can touch the game
-    g = G.Game(); threading.Thread(target=_watch_game, daemon=True).start(); print("ready", flush=True); server.serve_forever()
+    g = G.Game(); threading.Thread(target=_watch_game, daemon=True).start(); threading.Thread(target=boot.meter, args=(os.path.join(os.path.dirname(VIEW_FILE), "fps.json"),), daemon=True).start(); print("ready", flush=True); server.serve_forever()
