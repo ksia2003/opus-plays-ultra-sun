@@ -210,10 +210,10 @@ def party():
 
 
 def actors(p=None):
-    p = pos() if p is None else p; out = []; data = rd(ACTORS, ACTOR_SIZE * 40)
+    p = pos() if p is None else p; out = []; pre = 0x40; data = rd(ACTORS - pre, ACTOR_SIZE * 40 + pre)      # what marks a used place in the table stands in front of its coordinates
     for i in range(40):
-        o = i * ACTOR_SIZE; f = struct.unpack_from("<3f", data, o)
-        if struct.unpack_from("<I", data, o - 0x1C if o else 0)[0] and all(map(math.isfinite, f)) and 1 < abs(f[0]) < 1e5 and abs(f[1] - p[1]) < 400 and struct.unpack_from("<f", data, o + 0x30)[0] > .01: out.append((i, f))      # people kept hidden for events have scale 0
+        o = pre + i * ACTOR_SIZE; f = struct.unpack_from("<3f", data, o)
+        if struct.unpack_from("<I", data, o - A.ACTOR_MARK)[0] and all(map(math.isfinite, f)) and 1 < abs(f[0]) < 1e5 and abs(f[1] - p[1]) < 400 and struct.unpack_from("<f", data, o + 0x30)[0] > .01: out.append((i, f))      # people kept hidden for events have scale 0
     return out
 
 
