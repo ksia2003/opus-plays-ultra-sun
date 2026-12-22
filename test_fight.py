@@ -103,4 +103,12 @@ def use(name, slot=None, miss=0): B.clear(); B.update(at="command", tab=170, tap
 assert use("Potion", 2) == ("your_turn", "Potion on Shade", "used") and use("Potion")[0] == "needs_slot" and use("Potion", 2, miss=2)[0] == "your_turn" and use("Potion", 0)[0] == use("Potion", 9)[0] == "no_such_slot" and use("X Attack", miss=4) == ("your_turn", "X Attack", "used")
 assert use("X Attack") == ("your_turn", "X Attack", "used") and use("X Attack", 1, miss=1)[2] == "used" and use("Roto Boost") == ("your_turn", "Roto Boost", "used") and use("Elixir")[0] == "not_usable_here"
 fight._resolve = was
+
+# two of ours out: the lower screen's words stand elsewhere in memory
+near_, far_ = [P("Petilil", 175, 12), P("Cottonee", 308, 12), P("Shade", 173, 208), P("Aria", 41, 208)], [low("L+A Move info", 316, 10), low("Icy Wind", 165, 138), low("Bubble Beam", 165, 88)]
+ui.scan = lambda ranges=None: [dict(i, addr=0x30300000, root=0x30300000) for i in near_] if ranges == fight.UI else [dict(i, addr=0x31900000, root=0x31900000) for i in far_] if ranges[0][0] >= 0x31200000 else []
+fight._command_up = lambda l: False; fight.rd = lambda a, n: bytes(raw[a - fight.SIDES:a - fight.SIDES + n]) if a == fight.SIDES else bytes(n)
+b = fight.state(); assert b["menu"] == "moves" and b["moves"] == ["Bubble Beam", "Icy Wind"] and [m["name"] for m in b["mine"]] == ["Shade", "Aria"], b
+near_.pop(2); assert fight.state()["menu"] == "moves"                                                                    # one of the two has fallen: still a double battle
+fight._double[0] = -1e9; assert fight.state()["menu"] is None                                                            # one of ours from the start: only the usual place is read
 print("battle pages ok")
