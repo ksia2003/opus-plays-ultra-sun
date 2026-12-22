@@ -83,20 +83,33 @@ def lines(data=None):
 # ---------------------------------------------------------------- ground
 class Ground:
     def __init__(self, data):
-        self.floor, self.kind, segs, i = [], [], [], -1
+        self.floor, self.kind, segs, i = [], [], [], -1; self.parts = {}      # parts: each mesh by its own bytes, for the memory of ground seen before
         while (i := data.find(MESH, i + 1)) >= 0:
             n = struct.unpack_from("<I", data, i + 4)[0]
             if i % 4 or not 0 < n < 60000 or i + 8 + 72 * n > len(data): continue
             r = np.frombuffer(data[i+8:i+8+72*n], dtype=TRI)
             if not (r["v"][:, :, 3] == 1).all(): continue
             V = r["v"][:, :, :3].astype(float); up = r["n"][:, 1] > .5; a = r["a"][:, 0]; walk = up & (a < 0xFFFF)
-            if walk.any() and (r["a"][walk, 1] != 0).any(): self.floor.append(V[walk]); self.kind.append(a[walk])
+            if walk.any() and (r["a"][walk, 1] != 0).any(): self.floor.append(V[walk]); self.kind.append(a[walk]); self.parts[hash(r.tobytes())] = (V[walk], a[walk], None)
             W = V[~up]
             if len(W) and not walk.any():
-                y0, y1 = W[:, :, 1].min(1), W[:, :, 1].max(1)
-                for a_, b_ in ((0, 1), (1, 2), (2, 0)): segs.append(np.column_stack([W[:, a_, 0], W[:, a_, 2], W[:, b_, 0], W[:, b_, 2], y0, y1]))
+                y0, y1 = W[:, :, 1].min(1), W[:, :, 1].max(1); mine = [np.column_stack([W[:, a_, 0], W[:, a_, 2], W[:, b_, 0], W[:, b_, 2], y0, y1]) for a_, b_ in ((0, 1), (1, 2), (2, 0))]
+                segs += mine; self.parts[hash(r.tobytes())] = (None, None, np.concatenate(mine))
         self.floor = np.concatenate(self.floor) if self.floor else np.zeros((0, 3, 3)); self.kind = np.concatenate(self.kind) if self.kind else np.zeros(0)
         s = np.concatenate(segs) if segs else np.zeros((0, 6)); self.segs = s[np.hypot(s[:, 0] - s[:, 2], s[:, 1] - s[:, 3]) > 1]
+
+    def with_memory(self, known, p, near=2500):
+        """This ground and what was seen of the same map before, or None when nothing would be added. The game keeps only the ground around us in memory.
+        Close by, only what is there now counts: a gate may have gone since."""
+        far = []
+        for k, (f, kind, s) in known.items():
+            if k in self.parts: continue
+            x, z = (f[:, :, 0], f[:, :, 2]) if f is not None else (s[:, (0, 2)], s[:, (1, 3)])
+            if math.hypot(max(x.min() - p[0], p[0] - x.max(), 0), max(z.min() - p[2], p[2] - z.max(), 0)) > near: far.append((f, kind, s))
+        if not far: return None
+        g = Ground.__new__(Ground); g.parts = self.parts; F, S = [a for a in far if a[0] is not None], [a[2] for a in far if a[2] is not None]
+        g.floor = np.concatenate([self.floor] + [a[0] for a in F]); g.kind = np.concatenate([self.kind] + [a[1] for a in F])
+        s = np.concatenate([self.segs] + S); g.segs = s[np.hypot(s[:, 0] - s[:, 2], s[:, 1] - s[:, 3]) > 1]; return g
 
     def ray(self, m, px, py):
         """World point of the floor seen at a top-screen pixel."""
@@ -106,8 +119,8 @@ class Ground:
         k = np.where((abs(d) > 1e-6) & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1))[0]
         return C + w * t[k].min() if len(k) else None
 
-    def grid(self, p, q, actors=()):
-        pad = 1500; x0, x1 = min(p[0], q[0]) - pad, max(p[0], q[0]) + pad; z0, z1 = min(p[2], q[2]) - pad, max(p[2], q[2]) + pad
+    def grid(self, p, q, actors=(), pad=1500):
+        x0, x1 = min(p[0], q[0]) - pad, max(p[0], q[0]) + pad; z0, z1 = min(p[2], q[2]) - pad, max(p[2], q[2]) + pad
         nx, nz = int((x1 - x0) / CELL) + 1, int((z1 - z0) / CELL) + 1; H = np.full((nx, nz, 2), np.nan)
         for t in self.floor:
             i0, i1 = max(0, int((t[:, 0].min() - x0) / CELL)), min(nx - 1, int((t[:, 0].max() - x0) / CELL) + 1)
@@ -131,9 +144,9 @@ class Ground:
             y = ymid[i0:i1+1, j0:j1+1]; hit = (y1 > y + 8) & (y0 < y + 120); c = clear[i0:i1+1, j0:j1+1]; c[hit] = np.minimum(c[hit], dist[hit])
         return x0, z0, H, clear
 
-    def path(self, p, q, actors=()):
+    def path(self, p, q, actors=(), pad=1500):
         """A* over the floor; returns (points, reached). Falls back to the closest reachable spot."""
-        x0, z0, H, clear = self.grid(p, q, actors); nx, nz = clear.shape
+        x0, z0, H, clear = self.grid(p, q, actors, pad); nx, nz = clear.shape
         def near(pt):
             i, j = int(round((pt[0]-x0)/CELL)), int(round((pt[2]-z0)/CELL)); best = None
             for di in range(-4, 5):
@@ -317,10 +330,16 @@ class Game:
     @place.setter
     def place(self, name): self.seen_place = name
 
-    def __init__(self): attach(); self.ground = None; self.key = None; self.foot = None; self.place = None
+    def __init__(self): attach(); self.ground = None; self.known = {}; self.key = None; self.foot = None; self.place = None
 
     def refresh(self):
-        self.data = heap(); self.ground = Ground(self.data); return self
+        self.data = heap(); self.ground = Ground(self.data)
+        try: key = tuple((d["at"], d["leads"]) for d in doors())      # a map is known by its doors
+        except Exception: key = ()                    # the memory is a help; walking must go on without it
+        if key:
+            self.known[key] = {**self.known.pop(key, {}), **self.ground.parts}
+            for k in list(self.known)[:-3]: del self.known[k]
+        self.map = key; return self
 
     def look(self):
         self.refresh(); p = pos(); m = CAM.get(self.data); text = [t for _, t in lines(self.data)]
@@ -362,6 +381,9 @@ class Game:
     def go(self, x, z, y=None, skip=None):
         self.refresh(); p = pos(); q = np.array([x, p[1] if y is None else y, z], float)
         pts, ok = self.ground.path(p, q, [f for i, f in actors(p) if i != skip])
+        if not ok and math.hypot(x - p[0], z - p[2]) > 1000 and (g := self.ground.with_memory(self.known.get(self.map, {}), p)):      # no way over the ground that is loaded: try with what we have walked past before
+            more, ok2 = g.path(p, q, [f for i, f in actors(p) if i != skip], 3500)
+            if ok2: pts, ok = more, True
         if not pts: return dict(outcome="no_floor_here")
         r = self.follow(pts); e = pos()
         return dict(outcome=r if ok or r != "arrived" else "closest_reachable", left=round(math.hypot(x-e[0], z-e[2])), pos=e.round().tolist(), legs=len(pts) - 1)

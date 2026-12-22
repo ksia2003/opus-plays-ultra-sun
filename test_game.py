@@ -33,6 +33,17 @@ doors([(12, (1, 2, 3), (4, 5, 6), 0, 1)], [], [exit_]); d = G.doors(); assert [x
 put(A.DOORS, "I", 0); put(A.DOORS + 0x100, "I", p); assert len(G.doors()) == 2 and G._door_at[0] == A.DOORS + 0x100                      # the list has moved a little
 put(A.ZONE, "H", 7); assert G.doors() == []                                                         # the list of another map
 
+# ground seen before joins two streets when the piece between them is not loaded
+np = G.np
+def mesh(x0, x1, z0, z1, y=0.0):
+    v = np.array([[[x0, y, z0, 1], [x0, y, z1, 1], [x1, y, z0, 1]], [[x1, y, z0, 1], [x0, y, z1, 1], [x1, y, z1, 1]]], "<f4"); r = np.zeros(2, G.TRI); r["v"] = v; r["n"][:, 1] = 1; r["a"] = (1, 1)
+    return G.MESH + struct.pack("<I", 2) + r.tobytes()
+wall = np.zeros(1, G.TRI); wall["v"] = [[[2000, 0, 0, 1], [2000, 200, 0, 1], [2000, 0, 600, 1]]]; wall["n"][:, 0] = 1; wall = G.MESH + struct.pack("<I", 1) + wall.tobytes()
+south, west, north = mesh(0, 3500, 2300, 2600), mesh(0, 300, 200, 2400), mesh(0, 3500, 0, 300)
+now, before = G.Ground(south + north), G.Ground(west + north + wall); a, b = np.array([2500., 0, 2450.]), np.array([1700., 0, 150.])
+assert now.path(a, b, pad=300)[1] is False; both = now.with_memory(before.parts, a, near=500); pts, ok = both.path(a, b, pad=2300); assert ok and min(q[0] for q in pts) < 400, pts
+assert len(both.segs) > len(now.segs) and now.with_memory(before.parts, np.array([1000., 0, 450.]), near=9000) is None and now.with_memory(now.parts, a) is None      # nothing remembered is trusted close by
+
 # through a door: what is up when we get there decides, and A is pressed only at a door that wants it
 put(A.ZONE, "H", 62); doors([exit_, front]); G._door_at[0] = None; put(A.DOORS, "I", p); clock = [0.0]; W = dict()
 G.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + max(x, .01)))))
