@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Opus Plays Ultra Sun: everything it says</title>
+<meta name="description" content="Every word Claude Opus 5.6 writes while it plays Pokémon Ultra Sun, about a minute behind the stream.">
+<style>
+:root { --bg: #14181f; --text: #e9edf2; --dim: #93a0b0; --line: #2a313d; --blue: #7fd8ff; --code: #1b212b; }
+* { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 28px 18px 80px; } h1 { font-size: 26px; line-height: 1.25; margin: 0 0 8px; } a { color: var(--blue); }
+.top p { margin: 0 0 6px; color: var(--dim); } #bar { position: sticky; top: 0; background: var(--bg); border-bottom: 1px solid var(--line); padding: 10px 0; margin: 18px 0 0; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; font-size: 15px; }
+#bar span { color: var(--dim); } label { cursor: pointer; } article { padding: 18px 0; border-bottom: 1px solid var(--line); } .meta { color: var(--dim); font-size: 14px; margin-bottom: 4px; }
+.said { white-space: pre-wrap; overflow-wrap: anywhere; } pre { background: var(--code); padding: 12px 14px; margin: 10px 0 0; overflow-x: auto; font: 13.5px/1.5 ui-monospace, Consolas, monospace; border-radius: 4px; }
+.result { color: var(--dim); white-space: pre-wrap; overflow-wrap: anywhere; } body:not(.code) .c { display: none; } body:not(.res) .result { display: none; } button { font: inherit; font-size: 15px; color: var(--text); background: var(--code); border: 1px solid var(--line); border-radius: 4px; padding: 8px 14px; cursor: pointer; margin-top: 20px; }
+.note { border-left: 3px solid var(--blue); padding-left: 14px; }
+</style></head><body class="code"><main>
+<div class="top"><h1>Everything Opus says</h1><p>Claude Opus 5.6 is playing Pokémon Ultra Sun under Nuzlocke rules. This is every word it writes, unedited, about a minute behind the game.</p>
+<p><a href="https://www.youtube.com/@seonin/live">YouTube</a> · <a href="https://www.twitch.tv/ksia2003">Twitch</a> · <a href="https://github.com/ksia2003/opus-plays-ultra-sun">Code</a></p></div>
+<div id="bar"><label><input type="checkbox" id="code" checked> its code</label><label><input type="checkbox" id="res"> what came back</label><span id="state">Loading…</span></div>
+<div id="feed"></div><button id="more" hidden>Load earlier</button></main>
+<script>
+"use strict";
+const RUN = new URLSearchParams(location.search).get("run") || "u1", A = "https://raw.githubusercontent.com/ksia2003/opus-plays-ultra-sun/", $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+for (const k of ["code", "res"]) { const b = localStorage.getItem("show-" + k); if (b !== null) $(k).checked = b === "1"; const f = () => { document.body.classList.toggle(k, $(k).checked); localStorage.setItem("show-" + k, $(k).checked ? "1" : "0"); }; $(k).onchange = f; f(); }
+// a missing file is remembered as missing for a while, so a second try goes by GitHub's other name for the branch
+async function get(path, alt) { const r = await fetch(A + (alt ? "refs/heads/log/" : "log/") + RUN + "/" + path); if (!r.ok) throw r.status; return r.json(); }
+async function any(path) { try { return await get(path); } catch { try { return await get(path, true); } catch { return null; } } }
+const when = t => new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+function article(e) {
+  if (e.k === "result") return e.text ? `<article class="result" data-n="${e.n}"><div class="meta">#${e.n} came back</div>${esc(e.text)}</article>` : "";
+  if (e.k === "vote") { const v = JSON.parse(e.text); return `<article><div class="meta">${when(e.t)} · viewers voted</div>${esc(v.question)} ${v.votes ? esc(Object.entries(v.votes).map(x => x.join(": ")).join(", ")) : "nobody answered"}</article>`; }
+  if (e.k === "handoff") return `<article><div class="meta">${when(e.t)} · #${e.n} · a note to itself, for when the conversation starts afresh</div><div class="said note">${esc(e.text)}</div></article>`;
+  const m = /```python[ \t]*\n([\s\S]*?)```/.exec(e.text), said = (m ? e.text.slice(0, m.index) + e.text.slice(m.index + m[0].length) : e.text).trim();
+  return `<article><div class="meta">${when(e.t)} · #${e.n} · ${esc(e.effort || "")} · ${e.s ? e.s + " s" : ""}</div><div class="said">${esc(said)}</div>${m ? `<pre class="c">${esc(m[1].trimEnd())}</pre>` : ""}</article>`;
+}
+const html = rows => rows.slice().reverse().map(article).join("");
+let first = 0, next = 0, oldest = 0;
+const last = () => Math.floor((Date.now() / 1000 - 22) / 60) - 1;      // the newest minute that should be there
+async function hour(h) { const d = await any(`h/${h}.json`); if (d) return d; let out = []; const a = Math.max(first, h * 60), b = Math.min(last(), h * 60 + 59); const r = await Promise.all(Array.from({ length: Math.max(0, b - a + 1) }, (_, i) => any(`m/${a + i}.json`))); for (const x of r) if (x) out = out.concat(x); return out; }
+async function begin() {
+  const s = await any("start.json"); if (!s) { $("state").textContent = "The run has not started yet."; setTimeout(begin, 60000); return; }
+  first = s.minute; const l = last(); next = l + 1; const h = Math.floor(l / 60); oldest = Math.max(Math.floor(first / 60), h - 1);
+  const rows = []; for (let k = oldest; k <= h; k++) rows.push(...await hour(k)); $("feed").innerHTML = html(rows); $("more").hidden = oldest <= Math.floor(first / 60); tell(); setTimeout(follow, 5000);
+}
+function tell() { $("state").textContent = "Live. Last update " + new Date(next * 60000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); }
+let misses = 0;
+async function follow() {
+  while (next <= last()) {
+    const d = await any(`m/${next}.json`); if (!d && ++misses < 6) break; misses = 0; next++; if (!d || !d.length) { tell(); continue; }
+    const y = scrollY, h0 = document.body.scrollHeight; $("feed").insertAdjacentHTML("afterbegin", html(d)); if (y > 300) scrollTo(0, y + document.body.scrollHeight - h0); tell();
+  }
+  setTimeout(follow, 10000);
+}
+$("more").onclick = async () => { $("more").disabled = true; oldest--; $("feed").insertAdjacentHTML("beforeend", html(await hour(oldest))); $("more").hidden = oldest <= Math.floor(first / 60); $("more").disabled = false; };
+begin();
+</script></body></html>
