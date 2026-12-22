@@ -203,6 +203,8 @@ def main():
         if broke: lost += 1; print(f"cache broke: {before - use['read']} tokens written again, {me.pictures / 1e6:.1f} MB of pictures, break {lost}", flush=True)
         write(n=n, t=time.time(), kind="play", effort=me.effort, use=use, cache_lost=max(0, before - use["read"]) if before else 0, input=message, pictures=[k for k, _ in pics], reply=reply)
         if crashed: crashed.clear(); message = dict({k: v for k, v in message.items() if k != "state"}, crash="The game crashed while you were thinking and was restarted from a backup a few minutes old at most. Your last code was not run. Look at the current state and go on."); r = pc(dict(op="observe")); continue
+        if (message.get("state") or {}).get("nuzlocke", {}).get("team") == "over":      # it has heard that nobody is left, and has said its last words
+            pc(dict(op="view", view=dict(me.view(), thought=thought or reply[:400], busy=False, now=""))); print("THE RUN IS OVER: nobody is left", flush=True); write(n=n, t=time.time(), kind="over"); me.save(); me.close(); return
         if bad: message = dict(reply_error=bad); r = pc(dict(op="observe")); continue
         r = pc(dict(op="run", code=code, seconds=seconds, thought=thought, view=me.view()), seconds); message = dict(result={k: v for k, v in r["result"].items() if v} if "result" in r else dict(reason="lost", error="The connection to the game broke while this ran, so its result is unknown. Go on from the current state; the game may be back where it was a few minutes ago."))
         if r.get("ask"):

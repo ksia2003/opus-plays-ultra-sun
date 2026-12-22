@@ -1,6 +1,6 @@
 # Starts the emulator for play and broadcast: upper screen 960x576 at 0,0 and lower 320x240 at 960,0 of a 1280x720 picture, times K, window
 # off the monitors, sound only to the virtual cable. With -Volume above 0 the sound is checked and the emulator is closed if it goes elsewhere.
-param([string]$Rom, [string]$App="C:\Users\player\poke3ds\app", [int]$Volume=0, [int]$Limit=300, [string]$Vsync="false", [int]$Scale=4, [int]$Api=1, [string]$Stretch="true", [double]$Zoom=1.5)
+param([string]$Rom, [string]$App="C:\Users\player\poke3ds\app", [int]$Volume=0, [int]$Limit=300, [string]$Vsync="false", [int]$Scale=6, [int]$Api=1, [string]$Stretch="true", [double]$Zoom=1.5)
 $ErrorActionPreference="Stop"; $ProgressPreference="SilentlyContinue"
 $exe=(Get-ChildItem $App -Recurse -Filter azahar.exe | select -First 1).FullName; $ini=Join-Path (Split-Path $exe) "user\config\qt-config.ini"; $svcl="C:\Users\player\.herta-bb2\broadcast\svcl.exe"
 Get-Process azahar -ErrorAction SilentlyContinue | ? { $_.Path -like "C:\Users\player\poke3ds\*" } | % { $_.Kill(); $_.WaitForExit(8000) | Out-Null }

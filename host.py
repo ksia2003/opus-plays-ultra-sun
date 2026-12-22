@@ -130,9 +130,11 @@ def talk(id): return _settled(g.talk(id))
 
 def _free():
     """Do we really have control? Only a nudge tells: between the parts of an event the field looks just like this."""
-    for x, y in ((0, 1), (0, -1), (1, 0), (-1, 0)):
-        a = G.pos(); boot.inp(cp=(x * 0x9A, y * 0x9A)); time.sleep(.14); boot.inp(); time.sleep(.12); b = G.pos()
-        if 2 < math.dist(a, b) < 300: return not G.windows() and not _fight()
+    def push(x, y): a = G.pos(); boot.inp(cp=(x * 0x9A, y * 0x9A)); time.sleep(.14); boot.inp(); time.sleep(.12); return G.pos() - a
+    for x, y in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        d = push(x, y); n = math.hypot(d[0], d[2])
+        if 2 < n < 300:                              # an event that walks us on goes the same way whatever the stick says
+            e = push(-x, -y); return d[0] * e[0] + d[2] * e[2] <= .1 * n * n and not G.windows() and not _fight()
     return False
 
 
@@ -369,7 +371,14 @@ def _forbidden(name, a):
     p = G.party(); at = lambda k: p[a[k] - 1] if len(a) > k and isinstance(a[k], int) and 0 < a[k] <= len(p) else None
     if name == "switch": m = at(0); return m and R.rules.switch(m)
     if name == "item": return R.rules.item(a[0] if a else "", at(1))
-    if name == "ball": _begin(); return R.rules.ball()
+    if name == "ball":
+        _begin(); b = _fight() or {}; first = fight._records().get(12)
+        if R.wild and len(b.get("foes", ())) > 1: return "no ball can be thrown while two of them stand"
+        if R.wild and first and first["hp"] == 0: return "the one you met first is gone; the one it called for help is not this place's catch"
+        return R.rules.ball()
+    if name == "move":                               # the game heals a lost team: the fallen may stand in front again, but not fight
+        n = [m["name"] for m in (_fight() or {}).get("mine", ())]; m = next((m for m in p if n and m["name"] == n[0]), None)
+        if m and R.rules.switch(m) and R.rules.alive(p): return R.rules.switch(m) + ": switch to another"
 
 
 def _act(f):

@@ -112,7 +112,12 @@ def _watch_fallen(zero):
         if zero[k] >= 3: FELL[k] = p
 
 
-def _resolve(asked, wait=120):
+def _targets(s, b):
+    """The names to pick from when more than one can be hit, left to right."""
+    n = {x["name"] for x in b["foes"] + b["mine"]}; return sorted((i for i in s if i["screen"] == "bottom" and i["text"] in n), key=lambda i: (i["x"], i["y"]))
+
+
+def _resolve(asked, wait=120, target=None):
     """Watch until the next decision; collects every line that was shown."""
     log, last, t0, gone, still, zero = [], "", time.time(), 0, 0, {}
     while time.time() - t0 < wait:
@@ -145,7 +150,11 @@ def _resolve(asked, wait=120):
                 return dict(outcome="your_turn", asked=asked, log=log, battle={k: b[k] for k in ("foes", "mine")})
             if b["menu"] == "party": return dict(outcome="choose_next_pokemon", asked=asked, log=log, party=[dict(slot=i + 1, name=p["name"], hp=p["hp"], max_hp=p["max_hp"]) for i, p in enumerate(party_hp())])
             if b["menu"] in ("choice", "learn"): return dict(outcome="question", asked=asked, log=log, text=b["text"])
-            if b["menu"] is None and b["text"] and m.startswith("What will") and still > 12: return dict(outcome="choose_target", asked=asked, log=log, text=b["text"], battle={k: b[k] for k in ("foes", "mine")})
+            if b["menu"] is None and b["text"] and still > 4 and (m.startswith("What will") and still > 12 or len(_targets(s, b)) > 1):
+                if target is not None and (x := _targets(s, b)):
+                    w = [i for i in x if i["text"] == target] if isinstance(target, str) else x[target - 1:target]
+                    if w: ui.tap(w[0]["x"], w[0]["y"]); target, still = None, 0; time.sleep(.6); continue
+                return dict(outcome="choose_target", how="call move() again with target=1, 2, ... in the order of `targets`", targets=[i["text"] for i in _targets(s, b)], asked=asked, log=log, text=b["text"], battle={k: b[k] for k in ("foes", "mine")})
         # the loser's last words may be a question to nobody. "You defeated ..." can go by unseen, so a stage without name plates and nothing to pick will do, after a longer look
         speech = m.endswith("?") and not LEARN.search(m) and (any(x.startswith("You defeated") for x in log) or still > 25 and not b["foes"] and not b["mine"] and "nickname" not in m)
         if still > 6 and b["menu"] is None and not m.startswith("What will") and (speech or m.endswith(("!", ".", "…"))): press("A", .06); still = 0
@@ -154,7 +163,7 @@ def _resolve(asked, wait=120):
     return dict(outcome="time", asked=asked, log=log, battle=state())
 
 
-def move(name):
+def move(name, target=None):
     b = _to_command()
     if not b: return dict(outcome="no_battle")
     if b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
@@ -168,7 +177,7 @@ def move(name):
     if not f: press("B", .1); return dict(outcome="no_such_move", moves=b["moves"])
     time.sleep(.2); ui.tap(f[0]["x"] + 60, f[0]["y"]); time.sleep(.8); b = state()
     if b and b["menu"] == "moves": return dict(outcome="move_refused", asked=name, text=b["text"])
-    return _resolve(name)
+    return _resolve(name, target=target)
 
 
 def switch(slot):

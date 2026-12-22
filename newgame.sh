@@ -2,7 +2,7 @@
 # newgame.sh <run> [player options] : a fresh game from the title screen. The old save is moved to <app>/old-saves, never deleted.
 cd $(dirname $0); export PATH=$PATH:$HOME/.local/bin; source play.env; R=$1; shift; PS="/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass -File"
 [ -e runs/$R ] && { echo "runs/$R is there already"; exit 1; }
-systemctl --user list-units 'gen7-*' --state=active --no-legend | grep -q . && { echo "a run is still playing"; exit 1; }
+systemctl --user list-units 'gen7-*' --state=active --no-legend | grep -v 'gen7-live\|gen7-words' | grep -q . && { echo "a run is still playing"; exit 1; }
 timeout 30 pc-run $PS 'C:\Users\player\poke3ds\t\stop.ps1' </dev/null | tr -d '\r'
 pc-run bash -s <<'P'
 A=/mnt/c/Users/player/poke3ds/ultra; D=$(find $A/azahar* -maxdepth 11 -type d -path '*title/00040000/001b5000/data')

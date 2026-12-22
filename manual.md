@@ -69,8 +69,8 @@ Dialogue
 - `story(lines=60)`: the last lines of dialogue and battle text so far. For when you forgot where you were told to go.
 
 Battle
-- `move("Move Name")`, `switch(slot)`, `item("Item Name", slot)`, `ball("Poké Ball")`, `run()`. Slots are party positions 1-6.
-- Each waits for the next decision and returns every message in between: `your_turn`, `choose_next_pokemon` (one fainted; send another with `switch`), `question` (yes/no, learning or forgetting a move, or anything else that is yours to pick: press it with `tap_text("Yes")` and go on with `advance()`), `choose_target` (double battle; `tap_text(name)`), `battle_over` (read what follows with `advance()`).
+- `move("Move Name", target=None)`, `switch(slot)`, `item("Item Name", slot)`, `ball("Poké Ball")`, `run()`. Slots are party positions 1-6.
+- Each waits for the next decision and returns every message in between: `your_turn`, `choose_next_pokemon` (one fainted; send another with `switch`), `question` (yes/no, learning or forgetting a move, or anything else that is yours to pick: press it with `tap_text("Yes")` and go on with `advance()`), `choose_target` (more than one could be hit: call `move("Name", target=1)` with the number from `targets`; with two foes out you may give `target` right away), `battle_over` (read what follows with `advance()`).
 
 Menus and shops
 - `party()`, `bag()`: the whole party and bag, read without opening any screen.
