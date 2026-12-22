@@ -41,7 +41,8 @@ def state(s=None):
     msg = " ".join(i["text"].replace("\n", " ") for i in sorted(top, key=lambda i: i["y"]) if i["x"] < 20 and i["y"] > 185 and len(i["text"]) > 5 and i["w"] > 200)
     foes = [i["text"] for i in top if i["y"] < 60 and i["x"] > 200 and len(i["text"]) > 2 and not i["text"].isdigit()]
     mine = [i["text"] for i in top if i["y"] > 150 and i["w"] < 200 and len(i["text"]) > 2 and not i["text"].isdigit()]
-    if any("Move info" in x for x in t): kind = "moves"
+    if any(LEARN.search(i["text"]) for i in s): kind = "learn"      # its page of moves looks like the one for fighting
+    elif any("Move info" in x for x in t): kind = "moves"
     elif any(x.startswith(("Choose a Pok", "Which Pok")) for x in t) or "Switch" in t: kind = "party"
     elif "Poké Balls" in t: kind = "balls"
     elif bag_rows(low) and not _command_up(low): kind = "bag"

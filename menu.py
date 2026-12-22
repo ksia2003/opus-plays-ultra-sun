@@ -229,7 +229,8 @@ def give_item(name, slot):
         if yes: ui.tap(yes[0]["x"], yes[0]["y"]); time.sleep(.9); continue
         if not msg: break
         press("A", .1); time.sleep(.7)
-    close_all(); return dict(outcome="given" if said else "unclear", said=said)
+    close_all(); time.sleep(.3); h = G.party()[slot - 1]["item"]; now = N["items"][h] if h else None
+    return dict(outcome="given" if now == name else "not_given", holds=now, said=said)
 
 
 def _slot_at(n): return (80, 40 + 62 * ((n - 1) // 2)) if n % 2 else (245, 58 + 62 * ((n - 1) // 2))

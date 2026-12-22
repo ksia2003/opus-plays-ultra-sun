@@ -312,6 +312,7 @@ def screen():
 
 def type_name(text):
     """Type into the game's name keyboard and confirm. It capitalises the first letter by itself."""
+    if R.rules and any(m["name"] == str(text).strip().capitalize() for m in [*G.party(), *pcbox.boxed()]): return dict(outcome="refused", why=f"another one is already called {text}")
     if not any("name?" in i["text"].lower() for i in ui.scan() if i["screen"] == "top"): return dict(outcome="no_name_keyboard")
     keys = {c: (x0 + 20 * k, y) for row, x0, y in (("qwertyuiop", 40, 110), ("asdfghjkl", 50, 145), ("zxcvbnm", 60, 180)) for k, c in enumerate(row)}
     t = text.lower()
