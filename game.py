@@ -325,6 +325,8 @@ def banner(wide=False):
 
 
 class Game:
+    hold = ()                                  # buttons kept down while walking: B makes a ridden Tauros charge
+
     @property
     def place(self): return zone_name() or self.seen_place
     @place.setter
@@ -363,7 +365,7 @@ class Game:
                 if m is None: return "message_opened" if windows() else "scene_started"
                 if np.linalg.norm(p - last) > 900: inp(); return "new_area"
                 dx, dz = (w[0]-p[0]) / d, (w[2]-p[2]) / d; fx, fz = -m[2, 0], -m[2, 2]; n = math.hypot(fx, fz)
-                inp(cp=(int((dx*m[0, 0] + dz*m[0, 2]) * 0x9A), int((dx*fx + dz*fz) / n * 0x9A))); time.sleep(.02)
+                inp(self.hold, cp=(int((dx*m[0, 0] + dz*m[0, 2]) * 0x9A), int((dx*fx + dz*fz) / n * 0x9A))); time.sleep(.02)
                 if time.time() - last_t > .4:
                     self.looks = getattr(self, "looks", 0) + 1; self.place = banner(self.looks % 3 == 0) or self.place
                     bad = bad + 1 if np.linalg.norm(p - last) < 8 else 0; last, last_t = p, time.time()
@@ -446,12 +448,14 @@ class Game:
             if w in EVENT: return dict(outcome=w)
             old = p if p.any() else self.foot; w = now(old)
             if w: return dict(outcome=w)
-            if d["press"]: press("A", .1)
-            t0 = time.time()
-            while time.time() - t0 < 2.5:
-                w = now(old)
-                if w: return dict(outcome=w)
-                time.sleep(.15)
+            for ask in (d["press"], True):            # some openings listed as walk-in want A all the same (the caves of Melemele)
+                if ask: press("A", .1)
+                t0 = time.time()
+                while time.time() - t0 < (2.5 if ask else 1.5):
+                    w = now(old)
+                    if w: return dict(outcome=w)
+                    time.sleep(.15)
+                if ask: break
         return dict(outcome="door_did_not_open", pos=pos().round().tolist())
 
     def dialog(self):

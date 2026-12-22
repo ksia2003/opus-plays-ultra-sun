@@ -65,7 +65,7 @@ Field
 - `talk(id)`: walk up to that person and speak. Reads only the first line. If something else comes up on the way, it ends like a walk does.
 - `pick_up(id)`: fetch an item lying on the ground. `state.items` lists the ones in sight.
 - `area_map(reach=3500)`: attach a plan of the ground around you to the next input, including what is off screen. Black lines are walls, smaller z is up. Tall grass is not marked: look for it in the field picture, and pace well inside it rather than along its edge. In one place, one map is enough to plan several walks.
-- `stick(dx, dy, seconds)`: push in a direction as seen on screen (dx right, dy up). For when pathfinding fails.
+- `stick(dx, dy, seconds, hold=None)`: push in a direction as seen on screen (dx right, dy up). For when pathfinding fails. `hold="B"` keeps a button down meanwhile, and `go(x, z, hold="B")` does the same: some Ride Pokémon dash or act only while B is held.
 
 Dialogue
 - `advance()`: read on through messages. It stops at a choice (`choice`, `question`), your turn in battle (`battle`), or when you have control (`can_walk`), and returns everything it read as `log`. `can_walk` was tested by actually moving, so the event is over. `time` means it is still going: call it again. `other_screen` is a screen with nothing to read on through. After a long event a picture of its scenes comes along (#n = the scene after log line n).

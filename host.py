@@ -136,7 +136,17 @@ def _afoot():
     if (R.wild or R.boss or R.rules and R.rules.battle) and G.pos().any() and G.CAM.get() is not None and not _fight(): R.wild = R.boss = False; _end()
 
 
-def go(x, z, y=None): _afoot(); return _settled(g.go(x, z, y))
+def _held(hold):
+    """Buttons to keep down while moving, given as "B" or ["B"]; None when there is no such button."""
+    h = [hold] if isinstance(hold, str) else list(hold or ()); return tuple(h) if all(b in boot.B and b not in ("A", "X", "START", "SELECT") for b in h) else None
+
+
+def go(x, z, y=None, hold=None):
+    h = _held(hold)
+    if h is None: return dict(outcome="no_such_button", buttons=["B", "L", "R", "Y"])
+    _afoot(); g.hold = h
+    try: return _settled(g.go(x, z, y))
+    finally: g.hold = ()
 def walk_to(px, py): _afoot(); return _settled(g.walk_to(px / K, py / K))
 def talk(id): _afoot(); return _settled(g.talk(id))
 
@@ -343,10 +353,12 @@ def press(button, times=1):
     return dict(outcome="pressed")
 
 
-def stick(dx, dy, seconds=.5):
-    """Push the circle pad as seen on screen: dx right, dy up, each -1 to 1."""
+def stick(dx, dy, seconds=.5, hold=None):
+    """Push the circle pad as seen on screen: dx right, dy up, each -1 to 1. hold: a button kept down meanwhile."""
+    h = _held(hold)
+    if h is None: return dict(outcome="no_such_button", buttons=["B", "L", "R", "Y"])
     _afoot(); a = G.pos(); t0 = time.time()
-    while time.time() - t0 < min(seconds, 10): boot.inp(cp=(int(dx * 0x9A), int(dy * 0x9A))); time.sleep(.05)
+    while time.time() - t0 < min(seconds, 10): boot.inp(h, cp=(int(dx * 0x9A), int(dy * 0x9A))); time.sleep(.05)
     boot.inp(); time.sleep(.15); b = G.pos(); return dict(outcome="moved" if math.dist(a, b) > 5 else "did_not_move", pos=b.round().tolist())
 
 
@@ -447,7 +459,7 @@ def _act(f):
         no = _forbidden(f.__name__, a or tuple(k.values()))
         if no: return dict(outcome="refused", why=no)
         _begin(); R.acted = True; r = f(*a, **k); _note_wild(r.get("log"), r["outcome"] == "battle_over"); _tell(r.get("log")); return r
-    w.__name__ = f.__name__; return w
+    w.__name__ = f.__name__; w.__doc__ = f.__doc__; return w
 
 
 def note_read():
@@ -551,7 +563,7 @@ def _logged(name, f):
         try: r = f(*a, **k)
         except Stop as e: R.log.append((call, f"stopped: {str(e) or 'time_limit'}")); _event(end=call, stopped=str(e)); show(now=_said(name, a, k) if str(e) in ("strategy_time", "ask_chat") else ""); raise
         R.log.append((call, r)); _event(end=call, result=r, seconds=round(time.time() - t0, 1)); x = _said(name, a, k, r); show(now="", recent=([x] * bool(x) + VIEW["recent"])[:12]); p = _team_now(); show_party(p); _count(p, r); return r
-    w.__name__ = name; return w
+    w.__name__ = name; w.__doc__ = f.__doc__; return w
 
 
 def _count(party, r):

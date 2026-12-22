@@ -55,5 +55,5 @@ def follow(pts, tmax=0): W["win"] = [["Hey!"]] if W["talk"] else []; W["pos"] = 
 g.go, g.follow = go, follow
 def enter(i, **k): W.clear(); W.update(win=[], pos=(3800, 4, 1900), cam=1, a=0, opens=0, talk=False, walks=None); W.update(k); return g.enter(i)["outcome"], W["a"]
 assert enter(1, opens=1) == ("new_area", 1) and enter(1, opens=3) == ("new_area", 3) and enter(1) == ("door_did_not_open", 3)
-assert enter(1, talk=True) == ("message_opened", 0) and enter(0, walks=(24398, -996, 20784)) == ("new_area", 0) and enter(0) == ("door_did_not_open", 0) and enter(9)[0] == "no_such_door"
+assert enter(1, talk=True) == ("message_opened", 0) and enter(0, walks=(24398, -996, 20784)) == ("new_area", 0) and enter(0) == ("door_did_not_open", 3) and enter(0, opens=1) == ("new_area", 1) and enter(9)[0] == "no_such_door"
 print("map ok")
