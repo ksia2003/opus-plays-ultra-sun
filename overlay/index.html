@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>gen7 overlay</title>
+<style>
+/* 1280x720 over the emulator window, whose own layout already is: upper screen 960x576 at 0,0 and lower screen 320x240 at 960,0.
+   Those two places stay transparent; everything else is painted here. */
+@font-face { font-family: "Galmuri11"; src: url("fonts/Galmuri11.ttf"); }
+@font-face { font-family: "Galmuri11"; font-weight: 700; src: url("fonts/Galmuri11-Bold.ttf"); }
+@font-face { font-family: "Galmuri9"; src: url("fonts/Galmuri9.ttf"); }
+:root { --bg: #1e232c; --panel: #262c37; --text: #f2f5f8; --dim: #9aa6b4; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { width: 1280px; height: 720px; overflow: hidden; position: relative; color: var(--text); font: 500 18px/1.4 "Galmuri11", sans-serif; -webkit-font-smoothing: none; }
+body.preview { background: #54708a; }
+#foot { position: absolute; left: 0; top: 576px; width: 960px; height: 144px; background: var(--bg); padding: 6px 0 0; display: flex; flex-direction: column; gap: 6px; }
+#party { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; height: 90px; }
+.mon { position: relative; background: var(--panel); overflow: hidden; }
+.mon img { position: absolute; left: -4px; top: 6px; width: 84px; height: 84px; image-rendering: pixelated; }
+.mon .nm { position: absolute; left: 7px; top: 5px; right: 52px; font: 700 14px/1.2 "Galmuri11"; white-space: nowrap; overflow: hidden; text-shadow: 1px 1px #000; z-index: 1; }
+.mon .lv { position: absolute; right: 7px; top: 7px; font: 700 14px/1 "Galmuri11"; text-shadow: 1px 1px #000; }
+.mon .num { position: absolute; right: 7px; top: 42px; font: 14px/1 "Galmuri9"; color: var(--dim); }
+.mon .hp { position: absolute; right: 7px; bottom: 9px; width: 62px; height: 7px; background: #3a4250; }
+.mon .hp i { display: block; height: 100%; }
+.mon.down img { filter: grayscale(1) brightness(.55); }
+.mon.none img { left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; opacity: .3; }
+#bar { display: flex; align-items: stretch; height: 42px; gap: 6px; }
+#clock { background: #fff; color: #1f3fbf; font: 700 33px/42px "Galmuri11"; letter-spacing: 1px; padding: 0 12px; white-space: nowrap; flex: none; }
+#clock .d { display: inline-block; width: .62em; text-align: center; }
+#clock span + span:not(.d) { margin-left: 10px; }
+#side { position: absolute; left: 960px; top: 240px; width: 320px; height: 480px; background: var(--bg); padding: 6px 0 0 6px; display: flex; flex-direction: column; gap: 6px; }
+#think { min-height: 132px; max-height: 312px; flex: none; padding: 10px 12px; background: var(--panel); overflow: hidden; }
+#think img { float: left; width: 66px; height: 72px; margin: -4px 8px 0 -6px; object-fit: contain; }
+#think div { font: 18px/1.5 "Galmuri9"; word-break: keep-all; overflow-wrap: anywhere; }
+#tools { flex: 1; min-height: 0; padding: 0 10px 6px; background: var(--panel); overflow: hidden; }
+.tool { display: flex; gap: 9px; padding: 5px 0 4px; }
+.tool svg { width: 16px; height: 16px; flex: none; margin-top: 2px; shape-rendering: crispEdges; }
+.tool div { min-width: 0; } .tool b { display: block; font: 15px/1.3 "Galmuri11"; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool p { margin: 1px 0 0; font: 14px/1.35 "Galmuri9"; color: var(--dim); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tool.now { margin: 0 -10px 3px; padding: 7px 10px 6px 7px; background: #2f3746; border-left: 3px solid var(--c); }
+.tool.now b { font-weight: 700; color: #fff; } .tool.now p { color: #c9d2de; }
+.tool.a2 { opacity: .82; } .tool.a3 { opacity: .66; } .tool.a4 { opacity: .5; }
+#poll { position: absolute; left: 966px; top: 402px; width: 314px; padding: 10px 12px; background: #fff; color: #1f3fbf; font: 700 17px/1.35 "Galmuri11"; display: none; z-index: 3; }
+#poll.on { display: block; }
+#poll .o { position: relative; margin-top: 6px; padding: 3px 8px; background: #dfe5f7; font-size: 15px; display: flex; justify-content: space-between; }
+#poll .o i { position: absolute; left: 0; top: 0; bottom: 0; background: #a9b9ee; } #poll .o b { position: relative; }
+#poll .t { margin-top: 7px; font: 13px/1 "Galmuri9"; color: #5a6aa8; }
+#board { position: absolute; left: 0; top: 0; width: 960px; height: 576px; background: rgba(24, 28, 36, .94); padding: 26px 34px; display: none; z-index: 2; overflow: hidden; }
+#board.on { display: block; }
+#board h1 { margin: 0 0 4px; font: 700 34px/1.2 "Galmuri11"; color: #7fd8ff; } #board .about { font: 17px/1.4 "Galmuri9"; color: var(--dim); margin-bottom: 18px; }
+#board .all { display: flex; flex-wrap: wrap; gap: 8px; } #board .one { width: 143px; height: 128px; background: var(--panel); text-align: center; font: 700 14px/1.2 "Galmuri11"; }
+#board .one img { width: 88px; height: 88px; image-rendering: pixelated; display: block; margin: 0 auto -4px; } #board .one.down { opacity: .45; } #board .one.down img { filter: grayscale(1); }
+#board .plan { font: 16px/1.55 "Galmuri9"; white-space: pre-wrap; overflow-wrap: anywhere; columns: 2; column-gap: 34px; height: 470px; column-fill: auto; }
+#rest { position: absolute; left: 0; top: 0; width: 1280px; height: 576px; z-index: 3; background: var(--bg); display: none; align-items: center; justify-content: center; font: 700 44px/1.2 "Galmuri11"; gap: 16px; }
+#rest.on { display: flex; }
+</style></head>
+<body>
+<div id="board"></div>
+<div id="poll"></div>
+<div id="rest"><img src="img/pet/waiting/00.png" width="132" height="144" alt="">Back in a moment</div>
+<div id="foot"><div id="party"></div><div id="bar"><div id="clock"></div></div></div>
+<div id="side"><div id="think"><img id="pet" alt=""><div id="line"></div></div><div id="tools"></div></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), Q = new URLSearchParams(location.search), DATA = Q.get("data") || "data/state.json";
+if (Q.has("preview")) document.body.classList.add("preview");
+let S = null;
+document.documentElement.style.zoom = innerWidth / 1280;            // drawn for 1280x720, shown at any 16:9 size
+
+const TOOL_ICONS = {
+  nav:    ["#ffcf6b", '<path d="M7 1h2v2H7zM6 3h4v2H6zM5 5h6v2H5zM2 7h12v2H2zM7 9h2v6H7z"/>'],
+  battle: ["#ff7b6b", '<path d="M11 2h3v3h-1v1h-1v1h-1v1h-1v1H9v1H8v1h1v1H8v1H7v-1H6v1H5v1H3v-2h1v-1h1v-1H4v-1h1V9h1v1h1V9h1V8h1V7h1V6h1V5h1V4h-1z"/>'],
+  switch: ["#7fd8ff", '<path d="M3 4h8V2l3 3-3 3V6H3zM13 10H5v-2l-3 3 3 3v-2h8z"/>'],
+  heal:   ["#5fd38d", '<path d="M6 2h4v4h4v4h-4v4H6v-4H2V6h4z"/>'],
+  item:   ["#f4b860", '<path d="M6 2h4v2H6zM5 4h6v2H5zM4 6h8v7H4zM6 8h4v2H6z"/>'],
+  ball:   ["#ff7070", '<path d="M5 2h6v1h2v2h1v2H9V6H7v1H2V5h1V3h2z"/><path fill="#e8edf2" d="M2 9h5v1h2V9h5v2h-1v2h-2v1H5v-1H3v-2H2z"/><rect x="7" y="7" width="2" height="2" fill="#fff"/>'],
+  talk:   ["#c8b6ff", '<path d="M2 3h12v8H7l-3 3v-3H2zM5 6h6v1H5zM5 8h4v1H5z"/>'],
+  pc:     ["#8ecae6", '<path d="M2 2h12v9H2zM4 4h8v5H4zM6 12h4v2H6z"/>'],
+  menu:   ["#a7c4e5", '<path d="M3 4h2v2H3zM7 4h6v2H7zM3 8h2v2H3zM7 8h6v2H7zM3 12h2v2H3zM7 12h6v2H7z"/>'],
+  script: ["#ffd166", '<path d="M9 1L3 9h4l-1 6 7-8H9z"/>'],
+  run:    ["#a8dadc", '<path d="M2 7h9V5l3 3-3 3V9H2zM2 4h5v1H2zM2 11h5v1H2z"/>'],
+  wait:   ["#9aa6b4", '<path d="M4 2h8v2l-3 3 3 3v4H4v-4l3-3-3-3z"/>'],
+  think:  ["#7fd8ff", '<path d="M5 2h6v1H5zM3 3h2v1H3zM11 3h2v1h-2zM2 4h1v5H2zM13 4h1v5h-1zM3 9h2v1H3zM11 9h2v1h-2zM5 10h6v1H5zM4 6h2v2H4zM7 6h2v2H7zM10 6h2v2h-2zM5 12h2v2H5zM3 14h1v1H3z"/>'],
+  memory: ["#c8b6ff", '<path d="M3 1h7v1H3zM10 2h1v2h2v1h-3V2zM3 2h1v12H3zM12 5h1v9h-1zM3 14h10v1H3zM5 6h6v1H5zM5 9h6v1H5zM5 12h4v1H5z"/>'],
+  note:   ["#5fd38d", '<path d="M3 1h7v1H3zM10 2h1v2h2v1h-3V2zM3 2h1v12H3zM12 5h1v9h-1zM3 14h10v1H3zM5 6h6v1H5zM5 9h6v1H5zM5 12h4v1H5z"/>'],
+};
+function row(c, cls) {                             // c: {k: icon, t: title, d: how it turned out}, made by say.py
+  const i = TOOL_ICONS[c.k] || TOOL_ICONS.menu;
+  return `<div class="tool ${cls}" style="--c:${i[0]}"><svg viewBox="0 0 16 16" fill="${i[0]}">${i[1]}</svg><div><b>${esc(c.t)}</b>${c.d ? `<p>${esc(c.d)}</p>` : ""}</div></div>`;
+}
+function tools() {                                  // what goes on now, then what came before; the same thing over and over is one row
+  const past = []; for (const c of S.recent || []) { if (!c.t) continue; const l = past[past.length - 1]; if (l && l.t === c.t && (!l.d || !c.d)) { l.d = l.d || c.d; continue; } past.push({ ...c }); }
+  const now = S.now && S.now.t ? S.now : S.busy && past.length ? past.shift() : { k: "think", t: "Thinking" };
+  if (S.now && past.length && past[0].t === now.t && !past[0].d) past.shift();
+  return row(now, "now") + past.slice(0, 9).map((c, i) => row(c, "a" + Math.min(4, i + 1))).join("");
+}
+function trim() { const b = $("tools"), end = b.getBoundingClientRect().bottom - 4; for (const e of [...b.children]) e.style.visibility = e.getBoundingClientRect().bottom > end ? "hidden" : ""; }      // no half rows
+const digits = s => s.replace(/\d/g, '<span class="d">$&</span>'), esc = s => String(s).replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])), put = (n, h) => { if (n.innerHTML !== h && n._h !== h) { n._h = h; n.innerHTML = h; } };
+function card(m) {
+  if (!m) return '<div class="mon none"><img src="img/ball.png"></div>';
+  const [a, b] = m.hp.split("/").map(Number), r = b ? a / b : 0, c = r > .5 ? "#5fd38d" : r > .2 ? "#ffd166" : "#ff6b6b";
+  return `<div class="mon${a ? "" : " down"}"><img src="img/mon/${m.dex | 0}.png" onerror="this.src='img/ball.png'"><div class="nm">${esc(m.name || "")}</div><div class="lv">Lv${m.level | 0}</div><div class="num">${a}/${b}</div><div class="hp"><i style="width:${r * 100}%;background:${c}"></i></div></div>`;
+}
+function fit() {                                    // a long thought takes room from the list below; past that it is rolled up slowly. The letters never shrink.
+  const t = $("line"), b = $("think"); if (t._for === S.thought) return; t._for = S.thought; b.scrollTop = 0; t._since = Date.now();
+}
+function roll() {
+  const b = $("think"), over = b.scrollHeight - b.clientHeight; if (over < 2) return;
+  const s = (Date.now() - ($("line")._since || 0)) / 1000 - 5; b.scrollTop = Math.max(0, Math.min(over, s * 9));
+}
+function draw() {
+  if (!S) return;
+  const age = Date.now() / 1000 - S.at, run = !S.rest, sec = Math.max(0, Math.floor(S.clock + (run ? Math.min(age, 900) : 0))), p = n => String(n).padStart(2, "0");
+  put($("clock"), `<span>${digits(`${p(Math.floor(sec / 3600))}:${p(Math.floor(sec / 60) % 60)}:${p(sec % 60)}`)}</span><span>${esc(S.model)}</span><span>${esc(S.effort)}</span><span>$${digits(S.usd.toFixed(2))}</span>`);
+  put($("party"), Array.from({ length: 6 }, (_, i) => card(S.party[i])).join(""));
+  put($("line"), esc(S.thought || "")); fit(); roll(); put($("tools"), tools()); trim();
+  const B = S.board, P = S.plan && S.plan.until > Date.now() / 1000 ? S.plan : null; $("board").classList.toggle("on", !!(B || P));
+  if (B) put($("board"), `<h1>Strategy time</h1><div class="about">${esc(B.about)}</div><div class="all">${B.team.map(m => `<div class="one${m.fallen ? " down" : ""}"><img src="img/mon/${m.dex | 0}.png">${esc(m.name)} <span style="color:var(--dim)">Lv${m.level | 0}</span></div>`).join("")}</div>`);
+  else if (P) { put($("board"), `<h1>The plan</h1><div class="plan">${esc(P.text)}</div>`); const e = $("board").querySelector(".plan"); if (e && e._t !== P.text) { e._t = P.text; for (const px of [16, 14.5, 13, 12, 11]) { e.style.fontSize = px + "px"; if (e.scrollWidth <= e.clientWidth) break; } } }
+  const v = S.poll; $("poll").classList.toggle("on", !!v);
+  if (v) { const all = Math.max(1, v.counts.reduce((a, b) => a + b, 0)); put($("poll"), esc(v.question) + v.options.map((o, i) => `<div class="o"><i style="width:${100 * v.counts[i] / all}%"></i><b>${i + 1}. ${esc(o)}</b><b>${v.counts[i]}</b></div>`).join("") + `<div class="t">YouTube: tap the poll · Twitch: type the number · ${v.left}s</div>`); } $("rest").classList.toggle("on", !!(S.rest || S.down));
+  const n = Math.floor(Date.now() / 150) % 6; const f = `img/pet/${S.busy ? "idle" : "review"}/${p(n)}.png`; if (!$("pet").src.endsWith(f)) $("pet").src = f;
+}
+async function poll() { try { S = JSON.parse(await (await fetch(DATA + "?" + Date.now(), { cache: "no-store" })).text()); } catch { } }
+setInterval(poll, 400); setInterval(draw, 150); poll();
+</script></body></html>

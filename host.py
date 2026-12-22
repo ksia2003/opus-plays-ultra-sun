@@ -1,0 +1,665 @@
+"""Game host: stays up next to the emulator, runs the player's Python there, and answers with what happened.
+
+One request a line of JSON over localhost TCP. A request id is answered from memory when it is asked again, so a
+dropped connection never repeats a move.
+"""
+import ast, base64, contextlib, ctypes, io, json, math, os, re, socketserver, subprocess, sys, threading, traceback
+from PIL import Image, ImageDraw
+
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import boot
+from boot import time, _real
+from addr import A
+import game as G, ui, menu, fight, town, guard, pcbox, nuzlocke, say, strategy
+
+PORT = 45990
+DATA = os.path.join(HERE, "..", "run"); os.makedirs(DATA, exist_ok=True)
+N = menu.N
+IMG = (600, 360)                     # the upper screen as the player gets it
+K = IMG[0] / 400                     # picture pixels per game pixel
+MOST = 9000                          # characters of command results sent back for one run
+
+
+class Stop(BaseException):
+    """Ends the player's code from inside a command. Not an Exception, so the player's own try cannot swallow it."""
+
+
+class Run:
+    deadline = None; thread = None; log = []; images = []; acted = False; wild = False; options = []; intro = None; rules = None; sheet = None; known = None; due = []; filed = None; ask = None
+
+
+R = Run()
+
+# ---------------------------------------------------------------- time limit
+_rq = boot.rq
+
+
+def gate():
+    if boot.silent[0] >= 3 and R.deadline and threading.get_ident() == R.thread: boot.silent[0] = 0; R.deadline = None; raise Stop("game_silent")
+    if R.deadline and threading.get_ident() == R.thread and time.time() > R.deadline: R.deadline = None; raise Stop("time_limit")
+
+
+def rq(*a, **k): gate(); return _rq(*a, **k)
+
+
+boot.rq, boot.gate = rq, gate        # every read, press and picture goes through here
+
+
+def _interrupt():
+    """For code that never touches the game again (a plain endless loop)."""
+    if R.deadline: R.deadline = None; ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(R.thread), ctypes.py_object(Stop))
+
+
+# ---------------------------------------------------------------- pictures
+def _jpeg(im):
+    b = io.BytesIO(); im.save(b, "JPEG", quality=85)
+    with open(os.path.join(DATA, f"pic-{int(time.time()) // 5 % 60:02}.jpg"), "wb") as f: f.write(b.getvalue())      # the last few minutes of what the player saw, for diagnosis
+    return base64.b64encode(b.getvalue()).decode()
+
+
+def _field_picture():
+    im = boot.screens()[0].resize(IMG, Image.LANCZOS); m = G.CAM.read(); d = ImageDraw.Draw(im)
+    if m is not None:
+        for i, f in G.actors():
+            q = G.project(m, f)
+            if q and 0 < q[0] < 400 and 0 < q[1] < 240:
+                x, y = q[0] * K, q[1] * K; w = 7 * len(str(i)) + 5
+                d.rectangle((x - w / 2, y - 7, x + w / 2, y + 7), fill=(255, 230, 0)); d.text((x - w / 2 + 3, y - 6), str(i), fill=(0, 0, 0))
+    return im
+
+
+def _both_picture():
+    a, b = boot.screens(); im = Image.new("RGB", (400, 480)); im.paste(a.resize((400, 240), Image.LANCZOS), (0, 0)); im.paste(b, (40, 240)); return im
+
+
+# ---------------------------------------------------------------- commands for the player
+g = None
+
+
+def _names(p): return [dict(slot=i + 1, name=m["name"], species=N["species"][m["species"]], level=m["level"], hp=f'{m["hp"]}/{m["max_hp"]}', moves={N["moves"][a]: b for a, b in zip(m["moves"], m["pp"])}) for i, m in enumerate(p)]
+
+
+def _fight():
+    """The battle in front of us, or None. The records outlive the battle, so something must also be on screen."""
+    b = fight.state()
+    if b and b["message"]: _heard(b["message"])
+    if b and b["foes"] and not R.wild: R.wild = _is_wild(b)
+    return b if b and (b["foes"] or b["mine"] or b["message"] or b["menu"]) else None
+
+
+def _is_wild(b):
+    """The game keeps a wild Pokemon's own data where a trainer's battle leaves nothing."""
+    m = G.mon(boot.rd(FOE, 0x1E4)); return bool(m) and any(f["name"] == N["species"][m["species"]] for f in b["foes"])
+
+
+def _heard(line):
+    """The first line of a battle is up for a second at this speed: whoever sees it files it."""
+    if re.search(r"\bwild\b.*appeared|challenged by", line): _note_wild([line]); R.intro = line
+
+
+def _note_wild(log, over=False):
+    if over: R.wild = False; _end(); return              # the next battle is a trainer's until its first line says otherwise
+    for t in log or []:
+        if re.search(r"\bwild\b", t, re.I): R.wild = True
+        if re.search(r"challeng|would like to battle|sent out", t, re.I) and not re.search(r"\bwild\b", t, re.I): R.wild = False
+
+
+def _settled(r):
+    """A walk that ended in a black screen: say whether we came out somewhere else or an event took over."""
+    if r["outcome"] not in ("scene_started", "new_area"): return r
+    r.pop("left", None)
+    t0 = time.time()
+    while time.time() - t0 < 8:
+        g.place = G.banner(True) or g.place
+        if fight.mons() and _fight(): r["outcome"] = "battle_started"; break
+        if G.windows(): r["outcome"] = "message_opened"; break
+        p = G.pos()
+        if p.any() and G.CAM.get() is not None:
+            time.sleep(.4); q = G.pos()
+            if math.dist(p, q) < 1 and math.dist(q, g.foot) > 600 and menu.in_field(): r["outcome"] = "new_area"; break
+            if math.dist(q, g.foot) < 600 and time.time() - t0 > 3: break
+        time.sleep(.2)
+    else: r["outcome"] = "scene_started"
+    r["pos"] = G.pos().round().tolist(); return r
+
+
+def go(x, z, y=None): return _settled(g.go(x, z, y))
+def walk_to(px, py): return _settled(g.walk_to(px / K, py / K))
+def talk(id): return _settled(g.talk(id))
+
+
+def _free():
+    """Do we really have control? Only a nudge tells: between the parts of an event the field looks just like this."""
+    for x, y in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        a = G.pos(); boot.inp(cp=(x * 0x9A, y * 0x9A)); time.sleep(.14); boot.inp(); time.sleep(.12); b = G.pos()
+        if 2 < math.dist(a, b) < 300: return not G.windows() and not _fight()
+    return False
+
+
+class Scenes:
+    """Small frames of an event as it goes by, each tied to the line that was up, laid out as one picture."""
+    SIZE = (240, 144)
+
+    def __init__(self): self.frames, self.t0, self.last, self.silent = [], time.time(), 0, 0
+
+    def look(self, line):
+        """line = how many lines had been read when this was on screen."""
+        if time.time() - self.last < 1.5: return
+        self.last = time.time(); im = boot.screens()[0].resize(self.SIZE, Image.LANCZOS); sig = im.convert("L").resize((12, 7))
+        if self.frames and sum(abs(a - b) for a, b in zip(sig.getdata(), self.frames[-1][2].getdata())) / 84 < 14: return      # nothing new to see
+        self.frames.append((line, im, sig))
+        if len(self.frames) > 24: del self.frames[1::2]
+
+    def attach(self):
+        """Up to nine scenes at 240x144, or twelve smaller ones from a long event: about 400 tokens either way."""
+        if len(self.frames) < 2 or time.time() - self.t0 < 6: return
+        f = self.frames; most, across, (w, h) = (12, 4, (200, 120)) if len(f) > 9 else (9, 3, self.SIZE)
+        if len(f) > most: f = [f[round(i * (len(f) - 1) / (most - 1))] for i in range(most)]
+        across = min(across, len(f)); im = Image.new("RGB", (w * across, h * ((len(f) + across - 1) // across))); d = ImageDraw.Draw(im)
+        for i, (n, a, _) in enumerate(f):
+            x, y = i % across * w, i // across * h; im.paste(a if a.size == (w, h) else a.resize((w, h), Image.LANCZOS), (x, y)); d.rectangle((x, y, x + 30, y + 14), fill=(255, 230, 0)); d.text((x + 3, y + 1), f"#{n}", fill=(0, 0, 0))
+        R.images = [k for k in R.images if not k[0].startswith("event")][-3:] + [k for k in R.images if k[0].startswith("event")][-2:] + [("event as it went by, left to right; #n = shown after log line n", _jpeg(im))]
+
+
+STORY = os.path.join(DATA, "story.txt")
+
+
+def _tell(lines):
+    if lines:
+        with open(STORY, "a", encoding="utf-8") as f: f.write("".join(x + "\n" for x in lines))
+
+
+def story(lines=60):
+    """The last lines of dialogue and battle text, across all conversations."""
+    try: return open(STORY, encoding="utf-8").read().splitlines()[-int(lines):]
+    except OSError: return []
+
+
+def advance(seconds=150):
+    s = Scenes(); r = _advance(seconds, s); s.attach(); _tell(r.get("log")); return r
+
+
+def _add_line(log, panes, before):
+    """A long speech scrolls: the old rows stay up beside the new one. Write down only what is new, as one speech per speaker."""
+    panes = [t.replace("\n", " ").strip() for t in panes]; before = [t.replace("\n", " ").strip() for t in before]
+    named = len(panes) > 1 and len(panes[0]) <= 14 and panes[0][-1:] not in ".!?…,"; who = panes[0] if named else None
+    new = [t for t in panes[named:] if t not in before[(1 if before[:1] == [who] else 0):]] or panes[named:]
+    if who and log and log[-1].startswith(who + ": ") and before[:1] == [who]: log[-1] += " " + " ".join(new)
+    else: log.append((who + ": " if who else "") + " ".join(new))
+
+
+def _caption():
+    """Speech shown as bare captions along the foot of the upper screen (the opening, some films), when nothing there is to be picked."""
+    s = ui.scan(); top = [i for i in s if i["screen"] == "top"]
+    if not top or any(i["y"] < 165 or i["text"] in ("Yes", "No") for i in top) or any(i["text"] in ("Yes", "No", "OK") for i in s): return ""
+    t = [i["text"].replace("\n", " ") for i in sorted(top, key=lambda i: (i["y"], i["x"]))]
+    if len(t) > 1 and min(i["y"] for i in top) < 185 and len(t[0]) <= 14: t[:2] = [t[0] + ": " + t[1]]        # a name plate sits above the words
+    t = " ".join(t); return t if len(t) > 3 else ""
+
+
+def _captions(log):
+    """Reads captions on as fast as they come, looking at nothing else. None when they are over."""
+    said, same, bare = "", 0, 0
+    while bare < 4:
+        c = _caption()
+        if not c: bare += 1; time.sleep(.5); continue
+        bare = 0
+        if c != said:
+            said, same = c, 0
+            if not log or log[-1] != c: log.append(c)
+        elif same > 25: return dict(outcome="other_screen", text=[c])      # pressing does nothing: something only a picture shows
+        boot.press("A", .1); same += 1; time.sleep(1.2)
+        if "which photo" in c.lower(): time.sleep(2.5); return dict(outcome="choose_photo", how="Only pictures here: see() shows the faces. Move with the D-pad, A takes the one under the cursor.")
+
+
+def _advance(seconds, scenes):
+    """Read on until something needs a decision or control is back."""
+    log, last, quiet, t0 = [], None, 0, time.time()
+    while time.time() - t0 < seconds:
+        if _fight():
+            r = fight._resolve(None, max(5, seconds - (time.time() - t0))); r.pop("asked", None); _note_wild(r.get("log"), r["outcome"] == "battle_over"); r["log"] = log + ([R.intro] if R.intro and R.intro not in r.get("log", []) else []) + r.get("log", []); R.intro = None
+            if r["outcome"] == "your_turn": r["outcome"] = "battle"
+            return r
+        w = G.windows(); scenes.look(len(log))
+        if not w: g.place = G.banner(True) or g.place
+        if not w:
+            quiet += 1
+            if quiet == 1: since = time.time()
+            if quiet % 3 == 2 and all(ui.find(x) for x in ("Next", "Cry", "Action")):      # the Pokedex page of a first catch
+                log.append(" | ".join(i["text"].replace("\n", " ") for i in ui.scan() if i["text"] not in ("Next", "Cry", "Action"))); boot.press("A", .1); time.sleep(1); quiet = 0; continue
+            if quiet >= 2 and G.pos().any() and G.CAM.get() is not None:
+                p = G.pos(); time.sleep(.2)                    # not while an event is walking us somewhere
+                if math.dist(G.pos(), p) < 1 and _free(): return dict(outcome="can_walk", log=log)
+            if quiet >= 3 and quiet % 3 == 0:
+                if _caption():
+                    r = _captions(log)
+                    if r: return dict(r, log=log)
+                    quiet = 0; continue
+            if quiet > (6 if ui.find("No") else 25) or time.time() - since > 15:                         # nothing to read and no control: show it instead of guessing
+                t = [i["text"].replace("\n", " ") for i in ui.scan()]
+                if t: return dict(outcome="question" if "Yes" in t and "No" in t else "other_screen", text=t, log=log)
+            time.sleep(.3); continue
+        quiet = 0
+        for _ in range(20):
+            time.sleep(.15); n = G.windows()
+            if n == w: break
+            w = n or w
+        if len(w) > 1:
+            R.options = [t.replace("\n", " ") for t in w[1]]; return dict(outcome="choice", question=" ".join(w[0]).replace("\n", " "), options=R.options, log=log)
+        if w[0] != last: _add_line(log, w[0], last or []); last = w[0]
+        boot.press("A", .1); time.sleep(.35)
+    return dict(outcome="time", log=log)
+
+
+def choose(option):
+    """Pick from the open choice list, by its text or its place (0 is the first)."""
+    w = G.windows()                              # what is open now, not what was open when it was last read
+    if len(w) > 1: R.options = [t.replace("\n", " ") for t in w[1]]
+    if isinstance(option, str):
+        k = [i for i, t in enumerate(R.options) if t.lower() == option.lower()] or [i for i, t in enumerate(R.options) if option.lower() in t.lower()]
+        if not k: return dict(outcome="no_such_option", options=R.options)
+        option = k[0]
+    if R.options and not 0 <= option < len(R.options): return dict(outcome="no_such_option", options=R.options)
+    g.choose(option); return dict(outcome="chosen", option=R.options[option] if R.options else option)
+
+
+def _by_hand(text=None):
+    """In a battle the fallen and the balls are only reached through the commands that know the rules; a new catch is named."""
+    if not R.rules: return None
+    s = ui.scan(); low = [i["text"] for i in s if i["screen"] == "bottom"]
+    if text and text.lower() == "no" and any("nickname" in i["text"] for i in s): return dict(outcome="refused", why="every catch gets a name in this run: answer Yes")
+    b = _fight()
+    if b and b["menu"] in ("party", "balls", "bag"): return dict(outcome="refused", why="in battle use switch(), item() and ball()")
+
+
+def tap_text(text):
+    """Touch whatever the lower screen labels with this text."""
+    no = _by_hand(text)
+    if no: return no
+    f = ui.find(text)
+    if not f: return dict(outcome="not_on_lower_screen", texts=[i["text"].replace("\n", " ") for i in ui.scan() if i["screen"] == "bottom"])
+    ui.tap(f[0]["x"], f[0]["y"]); time.sleep(.6); return dict(outcome="tapped", text=f[0]["text"], at=[f[0]["x"], f[0]["y"]])
+
+
+def tap(x, y):
+    no = _by_hand()
+    if no: return no
+    ui.tap(x, y); time.sleep(.3); return dict(outcome="tapped")
+
+
+def press(button, times=1):
+    if button not in boot.B: return dict(outcome="no_such_button", buttons=list(boot.B))
+    no = _by_hand() if button in "AX" else None
+    if no: return no
+    for _ in range(min(int(times), 50)): boot.press(button, .1); time.sleep(.25)
+    return dict(outcome="pressed")
+
+
+def stick(dx, dy, seconds=.5):
+    """Push the circle pad as seen on screen: dx right, dy up, each -1 to 1."""
+    a = G.pos(); t0 = time.time()
+    while time.time() - t0 < min(seconds, 10): boot.inp(cp=(int(dx * 0x9A), int(dy * 0x9A))); time.sleep(.05)
+    boot.inp(); time.sleep(.15); b = G.pos(); return dict(outcome="moved" if math.dist(a, b) > 5 else "did_not_move", pos=b.round().tolist())
+
+
+def screen():
+    s = ui.scan(); same = {}
+    for i in s: same[i["text"]] = same.get(i["text"], 0) + 1
+    return [dict(text=i["text"].replace("\n", " "), x=i["x"], y=i["y"], screen=i["screen"]) for i in s if same[i["text"]] < 8]      # a keyboard's keys all hold the same placeholder
+
+
+def type_name(text):
+    """Type into the game's name keyboard and confirm. It capitalises the first letter by itself."""
+    if not any("name?" in i["text"].lower() for i in ui.scan() if i["screen"] == "top"): return dict(outcome="no_name_keyboard")
+    keys = {c: (x0 + 20 * k, y) for row, x0, y in (("qwertyuiop", 40, 110), ("asdfghjkl", 50, 145), ("zxcvbnm", 60, 180)) for k, c in enumerate(row)}
+    t = text.lower()
+    if not t or any(c not in keys for c in t) or len(t) > 12: return dict(outcome="letters_only_up_to_12")
+    for c in t: ui.tap(*keys[c]); time.sleep(.4)
+    R.images.append(("the name as typed, just before confirming", _jpeg(_both_picture()))); ui.tap(260, 110); time.sleep(1.5); return dict(outcome="typed", name=t.capitalize())
+
+
+def see():
+    """Attach a picture of both screens to the next input."""
+    R.images.append(("both screens, 400x480, lower screen starts at y=240 and x=40", _jpeg(_both_picture()))); return dict(outcome="attached")
+
+
+def area_map(reach=3500):
+    """Attach a plan of the ground around us to the next input."""
+    if not G.pos().any() or _fight(): return dict(outcome="not_in_the_field")
+    data = G.heap(); gr = G.Ground(data); p = G.pos(); S = 560; k = S / (2 * reach); px = lambda x, z: ((x - p[0]) * k + S / 2, (z - p[2]) * k + S / 2)
+    im = Image.new("RGB", (S, S), (24, 28, 34)); d = ImageDraw.Draw(im)
+    for t, kind in sorted(zip(gr.floor, gr.kind), key=lambda a: a[0][:, 1].mean()):
+        if abs(t[:, 0] - p[0]).min() > reach or abs(t[:, 2] - p[2]).min() > reach: continue
+        h = max(-1, min(1, (t[:, 1].mean() - p[1]) / 600)); c = (150, 145, 130)
+        d.polygon([px(v[0], v[2]) for v in t], fill=tuple(int(max(0, min(255, a * (1 + .45 * h)))) for a in c))
+    for s in gr.segs:
+        if s[5] > p[1] - 400 and s[4] < p[1] + 700 and abs(s[0] - p[0]) < reach and abs(s[1] - p[2]) < reach: d.line((*px(s[0], s[1]), *px(s[2], s[3])), fill=(15, 15, 15), width=2)
+    step = 1000
+    for v in range(int((p[0] - reach) // step + 1) * step, int(p[0] + reach) + 1, step): x = px(v, 0)[0]; d.line((x, 0, x, S), fill=(80, 90, 130)); d.text((x + 2, 1), f"x{v}", fill=(160, 200, 255))
+    for v in range(int((p[2] - reach) // step + 1) * step, int(p[2] + reach) + 1, step): y = px(0, v)[1]; d.line((0, y, S, y), fill=(80, 90, 130)); d.text((1, y + 1), f"z{v}", fill=(160, 200, 255))
+    for i, f in G.actors(p):
+        x, y = px(f[0], f[2])
+        if 0 < x < S and 0 < y < S: d.ellipse((x - 4, y - 4, x + 4, y + 4), fill=(255, 230, 0)); d.text((x + 5, y - 6), str(i), fill=(255, 230, 0))
+    d.ellipse((S / 2 - 5, S / 2 - 5, S / 2 + 5, S / 2 + 5), fill=(255, 40, 40), outline=(255, 255, 255))
+    R.images.append((f"ground plan, {S}x{S}, red = you, yellow = people", _jpeg(im))); return dict(outcome="attached", centre=p.round().tolist())
+
+
+FOE = A.FOE                           # the other side's team while a wild battle runs
+
+
+def _begin():
+    """The first look at a wild battle settles whether this one may be caught."""
+    if not (R.rules and R.wild) or R.rules.battle: return
+    m = G.mon(boot.rd(FOE, 0x1E4))
+    if m: R.rules.meet(_place(), N["species"][m["species"]], m["key"], sum(n for k, n in menu.bag()["items"] if "Ball" in k))
+
+
+def _end():
+    if R.rules and R.rules.battle: R.rules.over(R.rules.battle["key"] in {str(m["key"]) for m in G.party() + pcbox.boxed()})
+
+
+def _place():
+    """The place as the game last named it on arriving. A catch carries the true one and corrects it."""
+    return g.place if g else None
+
+
+def _forbidden(name, a):
+    """Why the rules do not allow this battle command, or None."""
+    if not R.rules: return None
+    p = G.party(); at = lambda k: p[a[k] - 1] if len(a) > k and isinstance(a[k], int) and 0 < a[k] <= len(p) else None
+    if name == "switch": m = at(0); return m and R.rules.switch(m)
+    if name == "item": return R.rules.item(a[0] if a else "", at(1))
+    if name == "ball": _begin(); return R.rules.ball()
+
+
+def _act(f):
+    """Battle actions. Against a trainer each run makes one: the next turn is a new decision."""
+    def w(*a, **k):
+        if R.acted and not R.wild and _fight(): raise Stop("your_turn")
+        no = _forbidden(f.__name__, a or tuple(k.values()))
+        if no: return dict(outcome="refused", why=no)
+        _begin(); R.acted = True; r = f(*a, **k); _note_wild(r.get("log"), r["outcome"] == "battle_over"); _tell(r.get("log")); return r
+    w.__name__ = f.__name__; return w
+
+
+def note_read():
+    try: return open(os.path.join(DATA, "note.md"), encoding="utf-8").read()
+    except OSError: return ""
+
+
+def note_write(text):
+    f = os.path.join(DATA, "note.md"); open(f + ".new", "w", encoding="utf-8").write(str(text)); os.replace(f + ".new", f); return dict(outcome="saved", characters=len(str(text)))
+
+
+def strategy_time(about=""):
+    """Stop the code here and think: the next input carries the whole sheet and the plan so far."""
+    if _fight(): return dict(outcome="not_in_battle")
+    R.sheet = dict(about=str(about)[:400], plan=plan_read(), **strategy.sheet(lambda m: bool(R.rules and R.rules.switch(m)))); raise Stop("strategy_time")
+
+
+def plan_read():
+    try: return open(os.path.join(DATA, "plan.md"), encoding="utf-8").read()
+    except OSError: return ""
+
+
+def plan_write(text):
+    f = os.path.join(DATA, "plan.md"); open(f + ".new", "w", encoding="utf-8").write(str(text)[:4000]); os.replace(f + ".new", f); show(plan=dict(text=str(text)[:4000], until=time.time() + 45)); return dict(outcome="saved")
+
+
+def wait(seconds): time.sleep(min(float(seconds), 30)); return dict(outcome="waited")
+def ask_chat(question, options, seconds=45):
+    """Let the people watching vote. The code ends here; the counts come with the next input (the server runs the vote, see poll.py)."""
+    options = [str(o)[:28] for o in options][:4]
+    if len(options) < 2: return dict(outcome="needs_two_options")
+    if _fight(): return dict(outcome="not_in_battle")
+    R.ask = dict(question=str(question)[:95], options=options, seconds=max(20, min(float(seconds), 90))); raise Stop("ask_chat")
+
+
+def stop(reason="stopped"): raise Stop("stopped")
+def bag(): return {k: dict(v) for k, v in menu.bag().items() if v}
+def party(): return _names(G.party())
+def heal():
+    no = R.rules and R.rules.heal(G.party())
+    return dict(outcome="refused", why=no) if no else town.heal(g)
+
+
+def pc(store=(), take=()):
+    """Move Pokemon between the team and the boxes, in one visit."""
+    store, take = ([x] if isinstance(x, (str, int)) else list(x) for x in (store, take))
+    if R.rules:
+        fallen = [m["name"] for m in pcbox.boxed() if m["name"] in take and R.rules.switch(m)]
+        if fallen: return dict(outcome="refused", why="fallen: " + ", ".join(fallen))
+    return pcbox.arrange(g, store, take)
+
+
+def boxes(): return [dict(name=m["name"], species=N["species"][m["species"]], box=m["box"], moves=[N["moves"][k] for k in m["moves"]], **({"fallen": True} if R.rules and R.rules.switch(m) else {})) for m in pcbox.boxed()]
+
+
+COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
+                move=_act(fight.move), switch=_act(fight.switch), item=_act(fight.item), ball=_act(fight.ball), run=_act(fight.run),
+                use_item=menu.use_item, teach=menu.teach, give_item=menu.give_item, swap_party=menu.swap_party, ride=menu.ride, fly=menu.fly, save_game=menu.save_game,
+                heal=heal, shop=town.shop, pc=pc, boxes=boxes, bag=bag, party=party, note_write=note_write, story=story, ask_chat=ask_chat, strategy_time=strategy_time, plan_write=plan_write)
+QUIET = dict(note_read=note_read, plan_read=plan_read, stop=stop)
+
+
+def _event(**k):
+    with open(os.path.join(DATA, "events.jsonl"), "a", encoding="utf-8") as f: f.write(json.dumps(dict(t=round(time.time(), 2), **k), ensure_ascii=False, default=str) + "\n")
+
+
+def _said(name, a, k, r=None):
+    """The page's line for a command. A slip here must never cost the player the command."""
+    try: return say.say(name, list(a) + list(k.values()), r, VIEW["party"], g.place) or ""
+    except Exception: return ""
+
+
+def _logged(name, f):
+    def w(*a, **k):
+        t0 = time.time(); call = f"{name}({', '.join([repr(x) for x in a] + [f'{i}={v!r}' for i, v in k.items()])})"[:300]; _event(start=call); show(now=_said(name, a, k))
+        try: r = f(*a, **k)
+        except Stop as e: R.log.append((call, f"stopped: {str(e) or 'time_limit'}")); _event(end=call, stopped=str(e)); show(now=_said(name, a, k) if str(e) in ("strategy_time", "ask_chat") else ""); raise
+        R.log.append((call, r)); _event(end=call, result=r, seconds=round(time.time() - t0, 1)); x = _said(name, a, k, r); show(now="", recent=([x] * bool(x) + VIEW["recent"])[:12]); p = fight.party_hp(); show_party(p); _count(p, r); return r
+    w.__name__ = name; return w
+
+
+def _count(party, r):
+    keys = {str(m["key"]): m["name"] for m in party}; had = R.known
+    if had is None: R.known = set(keys)
+    else:
+        R.due += [f"{v} has joined" for k, v in keys.items() if k not in had]; R.known = had | set(keys)
+    if not R.rules or not party: return
+    R.due += [f"{m['name']} has fallen" for m in party if m["hp"] == 0 and str(m["key"]) not in R.rules.dead]
+    _judge(party, r)
+
+
+def _judge(party, r):
+    new = [m for m in party if m["met"] and str(m["key"]) not in R.rules.owned and str(m["met"]) in N["met"]]
+    if new and g.place and N["met"][str(new[-1]["met"])] != g.place: _event(place_corrected=[g.place, N["met"][str(new[-1]["met"])]]); g.place = N["met"][str(new[-1]["met"])]
+    new = R.rules.see_party(party, _place())
+    if new and isinstance(r, dict): r["fallen"] = [m["name"] for m in new]
+    if isinstance(r, dict) and not R.rules.alive(party): r["run"] = R.rules.lost(party, pcbox.boxed())
+
+
+def _namespace():
+    ns = {"__name__": "player", "__builtins__": guard.builtins_for(MODS), **MODS}
+    ns.update({k: _logged(k, f) for k, f in COMMANDS.items()}); ns.update(QUIET); return ns
+
+
+NS = {}
+MODS = guard.modules(time)
+
+# ---------------------------------------------------------------- what the broadcast page shows
+VIEW = dict(at=time.time(), clock=0, model="", effort="", usd=0, thought="", now="", rest=False, party=[], recent=[])
+VIEW_FILE = os.path.join(HERE, "..", "overlay", "data", "state.json")
+
+
+with contextlib.suppress(OSError, ValueError): VIEW.update(json.load(open(VIEW_FILE, encoding="utf-8")), now="")      # a new host goes on with the page as it was
+
+
+def _watch_game():
+    """When the emulator's process ends, the page covers the empty picture at once, whatever the player is doing."""
+    w = ctypes.WinDLL("kernel32", use_last_error=True); w.OpenProcess.restype = ctypes.c_void_p; w.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    t = subprocess.run(["tasklist", "/FI", "IMAGENAME eq azahar.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True, errors="replace", creationflags=0x08000000).stdout; m = re.search(r'"azahar\.exe","(\d+)"', t)
+    p = m and w.OpenProcess(0x100000, False, int(m[1]))
+    if p: show(down=False); w.WaitForSingleObject(p, 0xFFFFFFFF)
+    R.gone = True; show(down=True)
+
+
+def show(**k):
+    """The page beside the game reads this file. It must never cost the player a command."""
+    if "clock" in k or "rest" in k: VIEW["at"] = time.time()
+    VIEW.update(k)
+    try:
+        os.makedirs(os.path.dirname(VIEW_FILE), exist_ok=True)
+        with open(VIEW_FILE + ".new", "w", encoding="utf-8") as f: json.dump(VIEW, f, ensure_ascii=False)
+        os.replace(VIEW_FILE + ".new", VIEW_FILE)
+    except OSError: pass                         # the page is reading it this instant; the next change writes again
+
+
+def show_party(p): show(party=[dict(dex=m["species"], name=m["name"], level=m["level"], hp=f'{m["hp"]}/{m["max_hp"]}') for m in p])
+
+
+def _keep(code):
+    """The player's functions (as source), imports and plain values are filed, so that a restart of this program does not lose them."""
+    f = os.path.join(DATA, "defs.json"); old = _kept(); new = {}; base = _namespace()
+    for n in ast.parse(code).body:
+        if isinstance(n, ast.FunctionDef): old[n.name] = ast.get_source_segment(code, n)
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            for x in n.names: old[x.asname or x.name] = ast.get_source_segment(code, n)
+    for k, v in NS.items():
+        if k in base and base[k] is v or k in COMMANDS or k in QUIET or k == "__builtins__": continue
+        if re.match(r"(def|import|from) ", old.get(k, "")): new[k] = old[k]; continue
+        r = repr(v)
+        with contextlib.suppress(Exception):
+            if len(r) < 4000 and ast.literal_eval(r) == v: new[k] = f"{k} = {r}"
+    with open(f + ".new", "w", encoding="utf-8") as o: json.dump(new, o, ensure_ascii=False)
+    os.replace(f + ".new", f)
+
+
+def _kept():
+    try: return json.load(open(os.path.join(DATA, "defs.json"), encoding="utf-8"))
+    except (OSError, ValueError): return {}
+
+
+def _revive():
+    NS.clear(); NS.update(_namespace())
+    for name, source in _kept().items():
+        with contextlib.suppress(Exception): exec(compile(guard.check(source), "<code>", "exec"), NS)
+
+
+def execute(code, seconds):
+    R.sheet = R.ask = None; R.log, R.images, R.acted, out, error = [], [], False, io.StringIO(), None
+    R.thread, R.deadline = threading.get_ident(), time.time() + seconds; t0 = time.time()
+    timer = threading.Timer(seconds + 2, _interrupt); timer.daemon = True; timer.start()
+    NS.update(_namespace())                      # a player variable named like a command must not lose the command for good
+    try:
+        with contextlib.redirect_stdout(out): exec(compile(guard.check(code), "<code>", "exec"), NS)
+        reason = "completed"
+    except Stop as e: reason = str(e) or "time_limit"
+    except BaseException:                           # exit() too: the player's code must not take the host down
+        reason = "error"; error = "".join(traceback.format_exc().splitlines(True)[-12:])
+        error = re.sub(r'  File "(?!<code>).*\n(    .*\n)?', "", error)
+    finally: R.deadline = None; timer.cancel()
+    if reason != "game_silent": boot.inp()
+    with contextlib.suppress(SyntaxError, OSError): _keep(code)
+    done = [f"{c} -> {json.dumps(r, ensure_ascii=False, default=str)}" for c, r in R.log]; size = sum(map(len, done)); cut = 0
+    while size > MOST and len(done) > 2: size -= len(done.pop(len(done) // 2)); cut += 1
+    if cut: done.insert(len(done) // 2, f"({cut} commands left out here)")
+    said = out.getvalue()
+    return dict(reason=reason, seconds=round(time.time() - t0, 1), commands=done, printed=said if len(said) < 6000 else said[:3000] + "\n(...)\n" + said[-3000:], error=error)
+
+
+def observe(images=()):
+    """Where things stand now, in words; a picture only where words do not do."""
+    s = dict(); pics = list(images); b = _fight()
+    if b:
+        s.update(scene="battle", wild=R.wild, decision=b["menu"] or "none yet (advance() to go on)", foes=b["foes"], mine=b["mine"], message=b["message"])
+        if b["moves"]: s["moves_shown"] = b["moves"]
+        s["party"] = _names(fight.party_hp()); return s, pics
+    w = G.windows(); m = G.CAM.get(); p = G.pos(); g.place = G.banner(True) or g.place
+    if w: s.update(scene="dialog", text=[" ".join(x).replace("\n", " ") if i == 0 else x for i, x in enumerate(w)])
+    elif m is not None and p.any() and menu.in_field():
+        people = []
+        for i, f in G.actors(p):
+            q = G.project(m, f)
+            if math.dist((f[0], f[2]), (p[0], p[2])) < 3000: people.append(dict(id=i, x=round(f[0]), z=round(f[2]), away=round(math.dist((f[0], f[2]), (p[0], p[2]))), on_screen=bool(q and 0 < q[0] < 400 and 0 < q[1] < 240)))
+        s.update(scene="field", pos=dict(zip("xyz", p.round().tolist())), people=sorted(people, key=lambda a: a["away"])[:12], **({"money": town.money()} if town.MONEY else {}))
+        if not any(k.startswith("both") for k, _ in pics): pics.append((f"upper screen now, {IMG[0]}x{IMG[1]}, yellow numbers = people ids", _jpeg(_field_picture())))
+    else:
+        s.update(scene="other", texts=screen()[:40])
+        if not pics: pics.append(("both screens, 400x480, lower screen starts at y=240 and x=40", _jpeg(_both_picture())))
+    n = _place()
+    if n: s["place"] = n
+    s["party"] = _names(G.party()); return s, pics
+
+
+def _look(images=()):
+    """What just happened must reach the player even when looking at the game fails this once."""
+    err = None
+    for k in range(3):
+        R.thread, R.deadline = threading.get_ident(), time.time() + 30
+        try: return observe(images)
+        except Stop as e:
+            err = e
+            if str(e) == "game_silent": break
+        except Exception as e: err = e; _real.sleep(1)
+        finally: R.deadline = None
+    return dict(scene="unreadable", why=str(err)[:200]), list(images)
+
+
+# ---------------------------------------------------------------- server
+DONE = {}
+
+
+def handle(q):
+    if q["id"] in DONE: return DONE[q["id"]]
+    global DATA, STORY
+    op = q["op"]; out = dict(id=q["id"])
+    if q.get("run") and os.path.basename(DATA) != q["run"]: DATA = os.path.join(HERE, "..", "run", re.sub(r"[^\w-]", "", q["run"])); os.makedirs(DATA, exist_ok=True); STORY = os.path.join(DATA, "story.txt"); _revive()      # note, story, events and functions belong to one play-through
+    if "nuzlocke" in q: R.rules = (R.rules if R.rules and R.rules.file == os.path.join(DATA, "nuzlocke.json") else nuzlocke.Rules(os.path.join(DATA, "nuzlocke.json"))) if q["nuzlocke"] else None
+    if op == "run":
+        _event(thought=q.get("thought"), request=q["id"]); show(now="", board=None, thought=q.get("thought") or VIEW["thought"], busy=True, **q.get("view", {})); out["result"] = execute(q["code"], q.get("seconds", 180)); show(busy=False); out["state"], out["images"] = _look(R.images)
+    elif op == "observe": out["state"], out["images"] = _look()
+    elif op == "game_save": out["reply"] = menu.save_game()["outcome"] if not _fight() and G.pos().any() and menu.in_field() else "not_now"
+    elif op == "note_write": note_write(q["text"])
+    elif op == "save_state": out["reply"] = boot.rq(9, __import__("struct").pack("<2I", q["slot"], 0), to=20, tries=1) is not None
+    elif op == "view": show(**q["view"])
+    elif op == "debug":                           # diagnosis runs here too: two programs taking pictures at once get in each other's way
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o): exec(q["code"], globals())
+        out["printed"] = o.getvalue()
+    elif op == "quit": threading.Timer(.3, os._exit, (0,)).start()      # never killed from outside: a client that dies while a picture is on its way silences the emulator for good
+    elif op == "perf": out["perf"] = None if getattr(R, "gone", False) else boot.perf()
+    if R.due and len(R.known or ()) < 3 and not (R.rules and R.rules.dead): R.due = []          # nothing to weigh up yet
+    if op == "run" and not R.sheet and R.due and out["state"].get("scene") == "field":      # the team has changed: time to think it over, asked for or not
+        with contextlib.suppress(Exception): R.sheet = dict(about="; ".join(dict.fromkeys(R.due)), plan=plan_read(), **strategy.sheet(lambda m: bool(R.rules and R.rules.switch(m))))
+    if op == "run" and R.sheet:
+        out["strategy"] = R.sheet; R.due = []
+        show(board=dict(about=R.sheet["about"], team=[dict(dex=m["species"], name=m["name"], level=m.get("level") or strategy.level(m), fallen=bool(R.rules and R.rules.switch(m))) for m in G.party() + pcbox.boxed()][:24]))
+    f = os.path.join(DATA, "place.txt")
+    if g.place:
+        if g.place != R.filed: open(f, "w", encoding="utf-8").write(g.place); R.filed = g.place
+    elif os.path.exists(f): g.place = R.filed = open(f, encoding="utf-8").read()
+    if op == "run" and R.ask: out["ask"] = R.ask
+    if op == "observe": out["plan"] = plan_read()
+    if op == "observe": out["story"] = story(30); out["functions"] = [re.match(r"def (.*?):", s)[1] for s in _kept().values() if s.startswith("def ")]
+    if R.rules and "state" in out: out["state"]["nuzlocke"] = dict(fallen=[m["name"] for m in R.rules.dead.values()], places_used={k: f'{v["species"]} ({v["end"]})' for k, v in R.rules.places.items()}, team=R.rules.lost(G.party(), pcbox.boxed()) or "standing")
+    out["note"] = note_read(); DONE[q["id"]] = out
+    for k in list(DONE)[:-20]: del DONE[k]
+    return out
+
+
+class Server(socketserver.TCPServer): allow_reuse_address = False
+
+
+class Handler(socketserver.StreamRequestHandler):
+    def handle(self):
+        line = self.rfile.readline()
+        if not line: return
+        try: r = handle(json.loads(line))
+        except Exception: r = dict(host_error=traceback.format_exc()[-3000:])
+        with contextlib.suppress(OSError): self.wfile.write(json.dumps(r, ensure_ascii=False, default=str).encode() + b"\n")
+
+
+if __name__ == "__main__":
+    server = Server(("127.0.0.1", PORT), Handler)      # a second host fails here, before it can touch the game
+    g = G.Game(); threading.Thread(target=_watch_game, daemon=True).start(); print("ready", flush=True); server.serve_forever()

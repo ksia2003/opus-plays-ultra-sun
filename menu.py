@@ -1,0 +1,324 @@
+"""Menu work as single commands. Each opens what it needs, checks every step by the text on screen, reports the game's own words, and returns to the field."""
+import json, os, re, struct
+from boot import time
+import ui
+from boot import inp, press, rd, screens
+import game as G
+from addr import A
+
+N = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "names.json"), encoding="utf-8"))
+BAG = A.BAG
+POCKETS = {k: (*v, dict(medicine=158, items=183, tms=206, berries=230, key=254, z=302, rotom=278)[k]) for k, v in A.POCKETS.items()}      # offset, slots, x of the tab
+TITLES = dict(medicine="Medicine", items="Items", tms="TMs", berries="Berries", key="Key Items", z="Z-Crystals", rotom="Rotom Powers")
+TILES = dict(pokemon=(88, 57), pokedex=(230, 57), bag=(88, 113), save=(230, 113))
+
+
+def bag():
+    out = {}
+    if not BAG: return out                       # not found yet in this game
+    for k, (o, n, _) in POCKETS.items():
+        e = [(x & 0x3FF, x >> 10 & 0x3FF) for x in struct.unpack(f"<{n}I", rd(BAG + o, 4 * n))]
+        out[k] = [(N["items"][i], c) for i, c in e if i and c]
+    return out
+
+
+def texts(s, screen=None): return [i["text"].replace("\n", " ") for i in s if screen in (None, i["screen"])]
+
+
+look = ui.Near(((0x30000000, 0x30800000),))
+
+
+def wait(cond, tmax=5, see=None):
+    t0 = time.time()
+    while time.time() - t0 < tmax:
+        s = (see or look)(); r = cond(s)
+        if r: return r if r is not True else s
+        time.sleep(.1)
+    return None
+
+
+def tiles_open():
+    """Sun's X menu writes no text; its teal lower screen gives it away. Ultra Sun's is yellow, with a label on every button."""
+    im = picture()
+    if A.LABELS:
+        r, g, b = im.getpixel((160, 60)); r2, g2, b2 = im.getpixel((310, 190))
+        return r > 225 and g > 215 and b < 190 and r2 > 225 and g2 > 215 and b2 < 160
+    r, g, b = im.getpixel((160, 60)); r2, g2, b2 = im.getpixel((310, 190))
+    return r < 90 and g > 180 and b > 180 and r2 < 90 and g2 > 180
+
+
+MENU = ((0x30000000, 0x30800000),)          # bag, party, summary
+OTHER = ((0x30800000, 0x33000000),)         # dex, ride list, maps, field windows
+
+
+def in_field():
+    if tiles_open(): return False
+    if G.CAM.read() is None and (ui.scan(MENU) or G.CAM.get() is None): return False
+    return not any(i["screen"] == "top" for i in ui.scan(OTHER))      # the Rotom Dex chats on the lower screen at any time
+
+
+def close_all():
+    """Back out with B until the field answers again."""
+    t0 = time.time(); quiet = 0
+    while time.time() - t0 < 15:
+        if tiles_open(): press("B", .08); time.sleep(.5); continue
+        if G.CAM.read() is not None and in_field(): return True
+        if ui.scan(MENU) or quiet >= 3: press("B", .08); quiet = 0; time.sleep(.25)
+        else: quiet += 1; time.sleep(.2)          # a fade between screens: wait, do not mash
+    return in_field()
+
+
+def wait_tiles():
+    for _ in range(25):
+        if tiles_open(): time.sleep(.15); return True
+        time.sleep(.06)
+    return False
+
+
+def _tile(name):
+    if not A.LABELS: ui.tap(*TILES[name]); return
+    f = [i for i in ui.scan() if i["screen"] == "bottom" and i["text"].replace("\n", " ").strip() == A.LABELS[name]]
+    if f: ui.tap(f[0]["x"], f[0]["y"] - (18 if name != "save" else 0))
+
+
+def open_tile(name, ready):
+    """Open the main menu and one of its tiles."""
+    for attempt in range(2):
+        if not tiles_open():
+            press("X", .1); wait_tiles()
+        _tile(name)
+        s = wait(ready, 4)
+        if s: return s
+        close_all()
+    return None
+
+
+def _open_item(name):
+    b = bag(); pocket = next((k for k, v in b.items() if any(n == name for n, _ in v)), None)
+    if not pocket: return None, dict(outcome="not_in_bag")
+    if not open_tile("bag", lambda s: ui.find("SORT", s, "top")): return None, dict(outcome="bag_did_not_open")
+    ui.tap(POCKETS[pocket][2], A.TAB_Y)
+    if not wait(lambda s: TITLES[pocket] in texts(s, "top") or any(b[pocket][0][0] == t for t in texts(s, "bottom")), 3): return None, dict(outcome="pocket_did_not_open", pocket=pocket)
+    order = [n for n, _ in b[pocket]]; time.sleep(.3)
+    for _ in range(12):
+        head = [i["text"] for i in look() if i["screen"] == "top" and 40 <= i["y"] <= 50 and i["w"] > 200]
+        cur = next((n for n in order if head and (head[0] == n or head[0].startswith(n + " "))), None)
+        if cur is None: time.sleep(.2); continue
+        if cur == name:                               # the upper screen names what the cursor is on
+            press("A", .1); return True, None
+        gap = order.index(name) - order.index(cur)
+        for _ in range(abs(gap)): press("DOWN" if gap > 0 else "UP", .035); time.sleep(.04)
+        time.sleep(.3)
+    return None, dict(outcome="not_reached")
+
+
+def _action(label):
+    r = wait(lambda s: ui.find(label, s), 3)
+    if not r: return dict(outcome="action_not_offered", offered=[i["text"] for i in look() if i["screen"] == "bottom" and i["x"] > 280])
+    ui.tap(r[0]["x"], r[0]["y"]); return None
+
+
+def picture():
+    """The lower screen, 320x240."""
+    return screens()[1]
+
+
+def arrow(im=None):
+    """Where the red menu cursor is on the lower screen (left tip), or None."""
+    import numpy as np
+    a = np.asarray(im or picture()).astype(int); m = (a[..., 0] > 190) & (a[..., 1] < 110) & (a[..., 2] < 110)
+    ys, xs = np.where(m)
+    if len(xs) < 12: return None
+    best = None
+    for x0 in range(0, 320, 8):
+        k = (xs >= x0) & (xs < x0 + 20)
+        for y0 in range(0, 240, 6):
+            c = int((k & (ys >= y0) & (ys < y0 + 18)).sum())
+            if best is None or c > best[0]: best = (c, x0 + 10, y0 + 9)
+    return best[1:] if best[0] >= 12 else None
+
+
+def _pick_bag_target(slot, see=None):
+    """The enlarged card in the bag's target prompt is the one under the cursor; its name stands 32 lower for each slot."""
+    names = [m["name"] for m in G.party()]
+    if slot > len(names): return False
+    for _ in range(16):
+        big = [i for i in (see or look)() if i["screen"] == "bottom" and i["x"] == 40 and i["text"] in names]
+        if not big: time.sleep(.2); continue
+        at = round((big[0]["y"] - 12) / 32) + 1
+        if at == slot: press("A", .1); return True
+        press("DOWN" if at < slot else "UP", .08); time.sleep(.35)
+    return False
+
+
+def use_item(name, slot=None):
+    """Use a bag item in the field, on party member slot (1-6) if it asks for one."""
+    _, err = _open_item(name)
+    err = err or _action("Use this item")
+    if err: close_all(); return err
+    said, before, t0, chosen, again = [], G.party(), time.time(), False, False
+    time.sleep(.6)
+    while time.time() - t0 < 25:
+        s = look(); low = texts(s, "bottom")
+        if any("Which Pok" in t for t in low):
+            if chosen:                              # the prompt stays up while the choice sinks in, and comes back when more are left
+                if said or G.party() != before or time.time() - chosen > 9: break
+                if time.time() - chosen > 2 and not again: again = True; press("A", .1)      # the first press came too early for the game
+                time.sleep(.2); continue
+            if slot is None: close_all(); return dict(outcome="needs_slot")
+            if not _pick_bag_target(slot): close_all(); return dict(outcome="target_not_selected")
+            chosen = time.time(); time.sleep(.6); continue
+        if chosen or said:                          # a level from an item can start an evolution or a move choice: B would cancel it, A would pick
+            grown = [i["text"].replace("\n", " ") for i in ui.scan() if re.search(r"evolv|wants to learn|Forget a move|Give up on", i["text"])]
+            if grown: return dict(outcome="event_started", text=grown, said=said)
+        msg = [i["text"].replace("\n", " ") for i in s if i["screen"] == "bottom" and i["x"] < 40 and i["y"] < 40 and "What do you" not in i["text"] and len(i["text"]) > 6]
+        if msg:
+            if msg[0] not in said: said.append(msg[0])
+            press("A", .1); time.sleep(.6); continue
+        if (chosen or said or time.time() - t0 > 6) and in_field(): break
+        if said and time.time() - t0 > 15: break
+        time.sleep(.2)
+    after = G.party(); close_all()
+    ch = [dict(slot=i + 1, name=a["name"], hp=[b["hp"], a["hp"]], level=[b["level"], a["level"]]) for i, (b, a) in enumerate(zip(before, after)) if (b["hp"], b["level"], b["pp"], b["moves"]) != (a["hp"], a["level"], a["pp"], a["moves"])]
+    return dict(outcome="used" if ch or any("no" not in m and "won" not in m for m in said) else "no_effect", said=said, changed=ch, left=dict(sum(bag().values(), [])).get(name, 0))
+
+
+def teach(tm, slot, forget=None):
+    """Teach a TM. forget = name of the move to give up when four are known; without it the game's list comes back untouched."""
+    _, err = _open_item(tm); err = err or _action("Use this item")
+    if err: close_all(); return err
+    before = G.party(); said, t0, picked = [], time.time(), False; time.sleep(.6)
+    known = lambda s: [i for i in s if i["screen"] == "bottom" and i["text"] in [N["moves"][m] for m in before[slot - 1]["moves"]]]
+    while time.time() - t0 < 40:
+        s = ui.scan(); low = texts(s, "bottom")
+        if not picked and any("Which Pok" in t for t in low):
+            if not _pick_bag_target(slot): close_all(); return dict(outcome="target_not_selected")
+            picked = True; time.sleep(1); continue
+        k = known(s)
+        if len(k) >= 4:
+            if not forget: close_all(); return dict(outcome="needs_forget", moves=[i["text"] for i in k[:4]], said=said)
+            f = [i for i in k if i["text"] == forget]
+            if not f: close_all(); return dict(outcome="no_such_move", moves=[i["text"] for i in k[:4]])
+            ui.tap(f[0]["x"], f[0]["y"]); time.sleep(.6); press("A", .1); time.sleep(1); continue
+        y = [i for i in s if i["text"] in ("Yes", "Forget a move", "Forget!")]
+        msg = [i["text"].replace("\n", " ") for i in s if i["screen"] == "bottom" and i["x"] < 40 and i["y"] < 40 and len(i["text"]) > 6]
+        said += [m for m in msg if m not in said]
+        if y: ui.tap(y[0]["x"], y[0]["y"]); time.sleep(.8); continue
+        if picked and not msg and G.party()[slot - 1]["moves"] != before[slot - 1]["moves"]: break
+        if picked and not msg and time.time() - t0 > 12: break
+        press("A", .1) if msg else None; time.sleep(.5)
+    close_all(); after = G.party()[slot - 1]
+    return dict(outcome="learned" if after["moves"] != before[slot - 1]["moves"] else "not_learned", said=said, moves=[N["moves"][m] for m in after["moves"]])
+
+
+def give_item(name, slot):
+    _, err = _open_item(name); err = err or _action("Give to Pok")
+    if err: close_all(); return err
+    if not wait(lambda s: any("Which Pok" in t for t in texts(s, "bottom")), 3): close_all(); return dict(outcome="no_target_prompt")
+    said = []
+    if not _pick_bag_target(slot): close_all(); return dict(outcome="target_not_selected")
+    time.sleep(1.0)
+    for _ in range(6):
+        s = look(); msg = [i["text"].replace("\n", " ") for i in s if i["screen"] == "bottom" and i["x"] < 40 and i["y"] < 40 and len(i["text"]) > 6 and "Which Pok" not in i["text"]]
+        yes = ui.find("Yes", s)
+        if msg and msg[0] not in said: said.append(msg[0])
+        if yes: ui.tap(yes[0]["x"], yes[0]["y"]); time.sleep(.9); continue
+        if not msg: break
+        press("A", .1); time.sleep(.7)
+    close_all(); return dict(outcome="given" if said else "unclear", said=said)
+
+
+def _slot_at(n): return (80, 40 + 62 * ((n - 1) // 2)) if n % 2 else (245, 58 + 62 * ((n - 1) // 2))
+
+
+def swap_party(a, b):
+    """The party screen takes a card dragged onto another; the new order is in memory once the screen is closed."""
+    p = [m["name"] for m in G.party()]
+    if not (1 <= a <= len(p) and 1 <= b <= len(p)) or a == b: return dict(outcome="no_such_slots", party=p)
+    if not open_tile("pokemon", lambda s: ui.find("Held Item", s)): return dict(outcome="party_did_not_open")
+    time.sleep(1); ui.tap(153, 226); time.sleep(.8); (x, y), (u, v) = _slot_at(a), _slot_at(b)
+    inp(touch=(x, y)); time.sleep(.5)
+    for k in range(1, 9): inp(touch=(x + (u - x) * k // 8, y + (v - y) * k // 8)); time.sleep(.06)
+    time.sleep(.3); inp(); time.sleep(1.2); close_all(); time.sleep(.3); q = [m["name"] for m in G.party()]
+    return dict(outcome="swapped" if p != q else "unchanged", party=q)
+
+
+def ride(name):
+    """Mount a Ride Pokemon by part of its name; the same call dismounts."""
+    press("Y", .1); r = wait(lambda s: ui.find("Charge", s) or ui.find("Glide", s) or ui.find("Search", s), 3, ui.scan)
+    if not r: press("B", .1); return dict(outcome="ride_menu_did_not_open")
+    s = ui.scan(); f = [i for i in s if i["screen"] == "bottom" and name.lower() in i["text"].lower() and i["x"] < 200]
+    if not f: close_all(); return dict(outcome="no_such_ride", rides=[i["text"] for i in s if i["screen"] == "bottom" and i["x"] == 125])
+    ui.tap(f[0]["x"], f[0]["y"]); time.sleep(1.5); s = ui.scan()
+    return dict(outcome="opened" if s else "riding", screen=texts(s))
+
+
+SAVED_AT = BAG and BAG + (A.SAVED_AT or 0)                       # where we stood when the game last saved
+
+
+def _saved_here(): a, b = struct.unpack("<3f", rd(SAVED_AT, 12)), G.pos(); return b.any() and max(abs(x - y) for x, y in zip(a, b)) < 2
+
+
+def save_game():
+    """Saved only when the game says so. After Yes the screen is bare for a while: that is the saving itself, not the field."""
+    said, yes, t0 = [], 0, time.time()
+    if not open_tile("save", lambda s: ui.find("Yes", ui.scan())): close_all(); return dict(outcome="save_screen_did_not_open")
+    while time.time() - t0 < 25:
+        s = ui.scan(); t = [x for x in texts(s) if len(x) > 8]; said += [x for x in t if x not in said]
+        if any(w in x.lower() for x in t for w in ("saved the game", "was saved")): press("A", .1); time.sleep(.8); close_all(); return dict(outcome="saved")
+        if yes and not t and any("Now saving" in x for x in said) and in_field() and _saved_here(): return dict(outcome="saved")      # its last line went by unseen
+        y = ui.find("Yes", s)
+        if y and time.time() - yes > 2: ui.tap(y[0]["x"], y[0]["y"]); yes = time.time()      # also answers "overwrite?"
+        time.sleep(.15)
+    close_all(); return dict(outcome="not_saved", said=said)
+
+
+def _fly_icons(im):
+    """Centres of the white wing marks on the fly map."""
+    import numpy as np
+    a = np.asarray(im).astype(int); m = (a.min(2) > 215); m[:24] = False; m[204:] = False; m[:, :28] = False; m[:, 275:] = False; out = []
+    ys, xs = np.where(m); left = set(zip(xs.tolist(), ys.tolist()))
+    while left:
+        st = [left.pop()]; c = []
+        while st:
+            x, y = st.pop(); c.append((x, y))
+            for dx in (-2, -1, 0, 1, 2):
+                for dy in (-2, -1, 0, 1, 2):
+                    q = (x + dx, y + dy)
+                    if q in left: left.remove(q); st.append(q)
+        if len(c) >= 6: out.append((sum(p[0] for p in c) / len(c), sum(p[1] for p in c) / len(c), len(c)))
+    merged = []                                   # one mark is two wings: never tap the same mark twice, the second tap departs
+    for x, y, n in sorted(out, key=lambda t: -t[2]):
+        if all((x - a) ** 2 + (y - b) ** 2 > 81 for a, b in merged): merged.append((x, y))
+    return merged
+
+
+def fly(name=None):
+    """Fly by place name. Without a name, lists every place the map offers right now."""
+    r = ride("Charizard")
+    if r["outcome"] not in ("opened", "riding"): return r
+    if not wait(lambda s: [i for i in s if i["text"].startswith("Fly to")], 8, ui.scan): close_all(); return dict(outcome="fly_map_did_not_open", screen=r.get("screen"))
+    found, isles = {}, set()
+    asked = lambda: next((i["text"][7:].rstrip("?") for i in ui.scan() if i["text"].startswith("Fly to")), None)
+
+    def depart(place):
+        old = G.pos(); press("A", .1); t0 = time.time()
+        while time.time() - t0 < 30:
+            time.sleep(.5)
+            if time.time() - t0 > 4 and in_field(): return dict(outcome="arrived", place=place, moved=[old.round().tolist(), G.pos().round().tolist()])
+        return dict(outcome="unclear", place=place, screen=texts(ui.scan()))
+    for _ in range(5):
+        isle = next((i["text"] for i in ui.scan() if i["screen"] == "bottom" and i["y"] < 20), None)
+        if isle in isles: break
+        isles.add(isle); here = found.setdefault(isle, []); marks = _fly_icons(picture()); last = asked()
+        if last: here.append(last)
+        if name and last and name.lower() == last.lower(): return depart(last)
+        for x, y in marks:
+            c = arrow()
+            if c and abs(c[0] - 5 - x) < 9 and abs(c[1] + 5 - y) < 9: continue      # already under the cursor
+            ui.tap(x, y); time.sleep(.25); place = asked()
+            if not place or place in here: continue
+            here.append(place)
+            if name and name.lower() in place.lower(): return depart(place)
+        ui.tap(306, 119); time.sleep(1.0)
+    close_all(); return dict(outcome="no_such_place" if name else "listed", places=found)

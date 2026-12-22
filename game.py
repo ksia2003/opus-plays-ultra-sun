@@ -1,0 +1,398 @@
+"""Pokemon Sun on Azahar: observation and control. Runs on the PC next to the emulator (addresses are for Sun USA)."""
+import heapq, json, math, os, re, struct, sys
+from boot import time
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from boot import rd, rq, inp, press, shot, procs, perf
+from ui import text_at
+from addr import A
+
+np.seterr(all="ignore")
+LO, HI = 0x30000000, 0x34800000
+POS, PARTY, ACTORS, ACTOR_SIZE = A.POS, A.PARTY, A.ACTORS, A.ACTOR_SIZE
+MESH = struct.pack("<I", 0x14120500)
+TRI = np.dtype([("v", "<f4", (3, 4)), ("n", "<f4", 4), ("a", "<u4", 2)])
+FOV = 1 / math.tan(math.radians(35) / 2)
+CELL, RADIUS = 30.0, 42.0          # grid pitch and clearance kept from walls
+JUNK = re.compile(r"^[\s０-９0-9あ：:／/+—l\n]*$")
+
+
+def attach():
+    for pid, title, _ in procs() or []:
+        if int(title, 16) >> 32 == 0x00040000:
+            rq(4, struct.pack("<2I", 1, pid)); return title
+    raise RuntimeError("no game running")
+
+
+def heap(lo=LO, hi=HI):
+    return b"".join(rd(a, 1 << 20) or bytes(1 << 20) for a in range(lo, hi, 1 << 20))
+
+
+def pos():
+    return np.array(struct.unpack("<3f", rd(POS, 12)), float)
+
+
+# ---------------------------------------------------------------- camera
+def _valid(m):
+    return (np.isfinite(m).all() and np.abs(m[:, :3] @ m[:, :3].T - np.eye(3)).max() < 2e-3
+            and abs(m[0, 1]) < 1e-3 and 100 < np.abs(m[:, 3]).max() < 1e5)
+
+
+def project(m, p):
+    v = m @ np.array([*p, 1.0])
+    return None if v[2] > -1 else (200 + FOV * 120 * v[0] / -v[2], 120 - FOV * 120 * v[1] / -v[2], -v[2])
+
+
+class Camera:
+    addr = None
+
+    def read(self):
+        if not self.addr: return None
+        m = np.frombuffer(rd(self.addr, 48), dtype="<f4").reshape(3, 4).astype(float)
+        q = _valid(m) and project(m, pos())
+        return m if q and -20 < q[0] < 420 and -20 < q[1] < 262 and q[2] < 6000 else None
+
+    def get(self, data=None):
+        m = self.read()
+        if m is not None: return m
+        p = pos(); v = np.frombuffer(data or heap(0x30000000, 0x31000000), dtype="<f4"); n = len(v) - 12; f = v[:n]
+        k = (abs(v[1:n+1]) < 1e-3) & (abs(f*f + v[2:n+2]**2 - 1) < 1e-3) & (v[5:n+5] > .3) & (v[5:n+5] < .9999)
+        best = None
+        for i in np.where(k)[0]:
+            m = v[i:i+12].reshape(3, 4).astype(float); q = _valid(m) and project(m, p)
+            if q and 0 < q[0] < 400 and 20 < q[1] < 240 and 100 < q[2] < 6000:
+                s = abs(q[0] - 200) + abs(q[1] - 150)
+                if best is None or s < best[0]: best = (s, LO + 4 * int(i), m)
+        self.addr = best and best[1]
+        return best and best[2]
+
+
+CAM = Camera()
+
+
+# ---------------------------------------------------------------- text on screen
+def lines(data=None):
+    """Every text line a UI pane is showing. A live pane points at its own string 0x140 bytes further on."""
+    data = data or heap(); u = np.frombuffer(data, dtype="<u4"); ad = np.arange(len(u), dtype=np.uint32) * 4 + LO; out = []
+    for i in np.where(u == ad + 0x140)[0]:
+        t = text_at(data, int(i) * 4 + 0x140, 400)
+        if t and not JUNK.match(t) and all(c in "\n’‘“”…é♂♀—–×·•" or 32 <= ord(c) < 0x180 for c in t): out.append((LO + int(i) * 4, t))
+    return out
+
+
+# ---------------------------------------------------------------- ground
+class Ground:
+    def __init__(self, data):
+        self.floor, self.kind, segs, i = [], [], [], -1
+        while (i := data.find(MESH, i + 1)) >= 0:
+            n = struct.unpack_from("<I", data, i + 4)[0]
+            if i % 4 or not 0 < n < 60000 or i + 8 + 72 * n > len(data): continue
+            r = np.frombuffer(data[i+8:i+8+72*n], dtype=TRI)
+            if not (r["v"][:, :, 3] == 1).all(): continue
+            V = r["v"][:, :, :3].astype(float); up = r["n"][:, 1] > .5; a = r["a"][:, 0]; walk = up & (a < 0xFFFF)
+            if walk.any() and (r["a"][walk, 1] != 0).any(): self.floor.append(V[walk]); self.kind.append(a[walk])
+            W = V[~up]
+            if len(W) and not walk.any():
+                y0, y1 = W[:, :, 1].min(1), W[:, :, 1].max(1)
+                for a_, b_ in ((0, 1), (1, 2), (2, 0)): segs.append(np.column_stack([W[:, a_, 0], W[:, a_, 2], W[:, b_, 0], W[:, b_, 2], y0, y1]))
+        self.floor = np.concatenate(self.floor) if self.floor else np.zeros((0, 3, 3)); self.kind = np.concatenate(self.kind) if self.kind else np.zeros(0)
+        s = np.concatenate(segs) if segs else np.zeros((0, 6)); self.segs = s[np.hypot(s[:, 0] - s[:, 2], s[:, 1] - s[:, 3]) > 1]
+
+    def ray(self, m, px, py):
+        """World point of the floor seen at a top-screen pixel."""
+        R = m[:, :3]; C = -R.T @ m[:, 3]; w = R.T @ np.array([(px - 200) / (FOV * 120), (120 - py) / (FOV * 120), -1.0])
+        a, e1, e2 = self.floor[:, 0], self.floor[:, 1] - self.floor[:, 0], self.floor[:, 2] - self.floor[:, 0]
+        h = np.cross(w, e2); d = (e1 * h).sum(1); s = C - a; u = (s * h).sum(1) / d; q = np.cross(s, e1); v = (q @ w) / d; t = (e2 * q).sum(1) / d
+        k = np.where((abs(d) > 1e-6) & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 1))[0]
+        return C + w * t[k].min() if len(k) else None
+
+    def grid(self, p, q, actors=()):
+        pad = 1500; x0, x1 = min(p[0], q[0]) - pad, max(p[0], q[0]) + pad; z0, z1 = min(p[2], q[2]) - pad, max(p[2], q[2]) + pad
+        nx, nz = int((x1 - x0) / CELL) + 1, int((z1 - z0) / CELL) + 1; H = np.full((nx, nz, 2), np.nan)
+        for t in self.floor:
+            i0, i1 = max(0, int((t[:, 0].min() - x0) / CELL)), min(nx - 1, int((t[:, 0].max() - x0) / CELL) + 1)
+            j0, j1 = max(0, int((t[:, 2].min() - z0) / CELL)), min(nz - 1, int((t[:, 2].max() - z0) / CELL) + 1)
+            if i1 < i0 or j1 < j0: continue
+            X, Z = np.meshgrid(x0 + np.arange(i0, i1 + 1) * CELL, z0 + np.arange(j0, j1 + 1) * CELL, indexing="ij"); a, b, c = t
+            d = (b[2]-c[2])*(a[0]-c[0]) + (c[0]-b[0])*(a[2]-c[2])
+            if abs(d) < 1e-3: continue
+            u = ((b[2]-c[2])*(X-c[0]) + (c[0]-b[0])*(Z-c[2])) / d; v = ((c[2]-a[2])*(X-c[0]) + (a[0]-c[0])*(Z-c[2])) / d
+            k = (u >= -.02) & (v >= -.02) & (u + v <= 1.02); y = u*a[1] + v*b[1] + (1-u-v)*c[1]; h = H[i0:i1+1, j0:j1+1]
+            first = k & np.isnan(h[..., 0]); h[..., 0][first] = y[first]; second = k & ~first & (abs(h[..., 0] - y) > 60); h[..., 1][second] = y[second]
+        clear = np.full((nx, nz), 1e9); r = 2 * RADIUS
+        ymid = np.where(np.isnan(H[..., 0]), 1e9, H[..., 0])
+        S = [(*s, 0) for s in self.segs] + [(a[0], a[2], a[0] + 1, a[2], a[1] - 50, a[1] + 100, 45) for a in actors]
+        for ax, az, bx, bz, y0, y1, extra in S:
+            i0, i1 = max(0, int((min(ax, bx) - r - extra - x0) / CELL)), min(nx - 1, int((max(ax, bx) + r + extra - x0) / CELL) + 1)
+            j0, j1 = max(0, int((min(az, bz) - r - extra - z0) / CELL)), min(nz - 1, int((max(az, bz) + r + extra - z0) / CELL) + 1)
+            if i1 < i0 or j1 < j0: continue
+            X, Z = np.meshgrid(x0 + np.arange(i0, i1 + 1) * CELL, z0 + np.arange(j0, j1 + 1) * CELL, indexing="ij"); L = (bx-ax)**2 + (bz-az)**2
+            t = np.clip(((X-ax)*(bx-ax) + (Z-az)*(bz-az)) / L, 0, 1); dist = np.hypot(X - ax - t*(bx-ax), Z - az - t*(bz-az)) - extra
+            y = ymid[i0:i1+1, j0:j1+1]; hit = (y1 > y + 8) & (y0 < y + 120); c = clear[i0:i1+1, j0:j1+1]; c[hit] = np.minimum(c[hit], dist[hit])
+        return x0, z0, H, clear
+
+    def path(self, p, q, actors=()):
+        """A* over the floor; returns (points, reached). Falls back to the closest reachable spot."""
+        x0, z0, H, clear = self.grid(p, q, actors); nx, nz = clear.shape
+        def near(pt):
+            i, j = int(round((pt[0]-x0)/CELL)), int(round((pt[2]-z0)/CELL)); best = None
+            for di in range(-4, 5):
+                for dj in range(-4, 5):
+                    a, b = i + di, j + dj
+                    if 0 <= a < nx and 0 <= b < nz and not np.isnan(H[a, b, 0]):
+                        L = int(np.nanargmin(abs(H[a, b] - pt[1]))); c = di*di + dj*dj + (20 if clear[a, b] < RADIUS * .6 else 0) + abs(H[a, b, L] - pt[1]) / 10
+                        if best is None or c < best[0]: best = (c, (a, b, L))
+            return best and best[1]
+        s, g = near(p), near(q)
+        if s is None: return [], False
+        goal = (int(round((q[0]-x0)/CELL)), int(round((q[2]-z0)/CELL))); h = lambda n: math.hypot(n[0]-goal[0], n[1]-goal[1])
+        cost, prev, heap_, close = {s: 0}, {}, [(h(s), s)], s; done = set()
+        while heap_:
+            _, n = heapq.heappop(heap_)
+            if n in done: continue
+            done.add(n)
+            if h(n) < h(close): close = n
+            if n == g: close = n; break
+            for di in (-1, 0, 1):
+                for dj in (-1, 0, 1):
+                    a, b = n[0] + di, n[1] + dj
+                    if not (di or dj) or not (0 <= a < nx and 0 <= b < nz): continue
+                    c = clear[a, b]
+                    if c < RADIUS * .75 and len(done) > 12: continue
+                    for L in (0, 1):
+                        y = H[a, b, L]
+                        if np.isnan(y) or abs(y - H[n]) > 45: continue
+                        w = cost[n] + math.hypot(di, dj) * (1 + max(0, 2*RADIUS - c) / RADIUS); m = (a, b, L)
+                        if w < cost.get(m, 1e18): cost[m] = w; prev[m] = n; heapq.heappush(heap_, (w + h(m), m))
+        out = [close]
+        while out[-1] in prev: out.append(prev[out[-1]])
+        out.reverse(); pts = [(x0 + a*CELL, H[a, b, L], z0 + b*CELL) for a, b, L in out]
+        keep, i = [pts[0]], 0                      # straighten: skip points while the line stays clear
+        ok = lambda u, v: all((lambda a, b: not np.isnan(H[a, b, 0]) and clear[a, b] >= RADIUS)(int(round((u[0]+(v[0]-u[0])*t-x0)/CELL)), int(round((u[2]+(v[2]-u[2])*t-z0)/CELL))) for t in np.linspace(0, 1, max(2, int(math.hypot(v[0]-u[0], v[2]-u[2]) / 20))))
+        while i < len(pts) - 1:
+            j = min(len(pts) - 1, i + 25)
+            while j > i + 1 and not ok(pts[i], pts[j]): j -= 1
+            keep.append(pts[j]); i = j
+        return keep, close == g
+
+
+# ---------------------------------------------------------------- party
+ORD = "ABCD ABDC ACBD ACDB ADBC ADCB BACD BADC BCAD BCDA BDAC BDCA CABD CADB CBAD CBDA CDAB CDBA DABC DACB DBAC DBCA DCAB DCBA".split()
+def _xor(d, s):
+    o = bytearray(d)
+    for i in range(0, len(o), 2):
+        s = (s * 0x41C64E6D + 0x6073) & 0xffffffff; struct.pack_into("<H", o, i, struct.unpack_from("<H", o, i)[0] ^ (s >> 16))
+    return bytes(o)
+def pk7(r):
+    """A stored Pokemon (232 bytes): what it is, whoever holds it. None for an empty or broken slot."""
+    ek = struct.unpack_from("<I", r)[0]; b = _xor(r[8:232], ek); o = ORD[((ek >> 13) & 31) % 24]; p = r[:8] + b"".join(b[56*o.index(c):56*o.index(c)+56] for c in "ABCD")
+    if sum(struct.unpack("<112H", p[8:232])) & 0xffff != struct.unpack_from("<H", p, 6)[0] or not struct.unpack_from("<H", p, 8)[0]: return None
+    return dict(key=ek, name=p[0x40:0x58].decode("utf-16le", "replace").split("\0")[0], species=struct.unpack_from("<H", p, 8)[0], item=struct.unpack_from("<H", p, 0xA)[0], ability=p[0x14], exp=struct.unpack_from("<I", p, 0x10)[0], nature=p[0x1C],
+                named=bool(struct.unpack_from("<I", p, 0x74)[0] >> 31), egg=bool(struct.unpack_from("<I", p, 0x74)[0] >> 30 & 1), met=struct.unpack_from("<H", p, 0xDA)[0],
+                moves=[m for m in struct.unpack_from("<4H", p, 0x5A) if m], pp=list(p[0x62:0x66]))
+
+
+def mon(r, so=0x158):
+    """One of a team: the stored part, and the running stats after it."""
+    m = pk7(r[:232])
+    if not m: return None
+    s = _xor(r[so:so+0x70], m["key"]); hp = struct.unpack_from("<8H", s, 8)
+    return dict(m, level=s[4], hp=hp[0], max_hp=hp[1], stats=dict(zip(("atk", "def", "spe", "spa", "spd"), hp[2:7])))
+
+
+def party():
+    """In the order the game shows: the order lives in a pointer table, the records themselves never move."""
+    t = struct.unpack("<7I", rd(PARTY - 0x8C, 28)); out = []
+    for q in t[:min(6, t[6])]:
+        m = mon(rd(q + 0x40, 0x1E4)) if LO <= q < HI else None
+        if m: out.append(m)
+    return out
+
+
+def actors(p=None):
+    p = pos() if p is None else p; out = []; data = rd(ACTORS, ACTOR_SIZE * 40)
+    for i in range(40):
+        o = i * ACTOR_SIZE; f = struct.unpack_from("<3f", data, o)
+        if struct.unpack_from("<I", data, o - 0x1C if o else 0)[0] and all(map(math.isfinite, f)) and 1 < abs(f[0]) < 1e5 and abs(f[1] - p[1]) < 400 and struct.unpack_from("<f", data, o + 0x30)[0] > .01: out.append((i, f))      # people kept hidden for events have scale 0
+    return out
+
+
+# ---------------------------------------------------------------- one object that ties it together
+PLACES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "names.json"), encoding="utf-8"))["met"]
+_first = {}
+for _k, _v in PLACES.items(): _first.setdefault(_v.split(" - ")[0], []).append(_v)
+_names = re.compile(b"(?:" + b"|".join(re.escape(n.encode("utf-16le")) for n in sorted(_first, key=len, reverse=True)) + b")\0\0")
+
+
+def banner(wide=False):
+    """The name of the place, while the game shows it on arriving. The text is in memory only as long as it is on screen."""
+    if not A.BANNER: return None
+    for lo, size in ((A.BANNER,) + (((0x31000000, 0x800000),) if wide else ())):
+        d = rd(lo, size) or b""; m = next((m for m in _names.finditer(d) if m.start() % 2 == 0), None)
+        if m:
+            top = m[0][:-2].decode("utf-16le"); full = [v for v in _first[top] if " - " in v and v.split(" - ", 1)[1].encode("utf-16le") + b"\0\0" in d]
+            return full[0] if full else top
+    return None
+
+
+class Game:
+    def __init__(self): attach(); self.ground = None; self.key = None; self.foot = None; self.place = None
+
+    def refresh(self):
+        self.data = heap(); self.ground = Ground(self.data); return self
+
+    def look(self):
+        self.refresh(); p = pos(); m = CAM.get(self.data); text = [t for _, t in lines(self.data)]
+        near = []
+        for i, f in actors(p):
+            q = m is not None and project(m, f)
+            if q and 0 < q[0] < 400 and 0 < q[1] < 240: near.append(dict(id=i, px=[round(q[0]), round(q[1])], dist=round(math.hypot(f[0]-p[0], f[2]-p[2]))))
+        return dict(pos=p.round().tolist(), can_walk=bool(m is not None and p.any() and not windows(self.data)), text=text, people=sorted(near, key=lambda a: a["dist"]), party=party())
+
+    def follow(self, pts, tmax=40):
+        t0 = last_t = time.time(); last = self.foot = pos(); bad = 0
+        for k, w in enumerate(pts[1:] or pts):
+            r = 16 if k >= len(pts) - 2 else 45; prev = None
+            while True:
+                p = pos(); d = math.hypot(w[0]-p[0], w[2]-p[2])
+                if d < max(r, min(60, .6 * np.linalg.norm(p - prev)) if prev is not None else 0): break      # a fast game takes longer strides between two looks
+                prev = p
+                if p.any() and (self.foot is None or np.linalg.norm(p - self.foot) < 600): self.foot = p      # where we last stood before any jump
+                m = CAM.read()
+                if m is None: inp(); time.sleep(.25); m = CAM.get()
+                if m is None: return "message_opened" if windows() else "scene_started"
+                if np.linalg.norm(p - last) > 900: inp(); return "new_area"
+                dx, dz = (w[0]-p[0]) / d, (w[2]-p[2]) / d; fx, fz = -m[2, 0], -m[2, 2]; n = math.hypot(fx, fz)
+                inp(cp=(int((dx*m[0, 0] + dz*m[0, 2]) * 0x9A), int((dx*fx + dz*fz) / n * 0x9A))); time.sleep(.02)
+                if time.time() - last_t > .4:
+                    self.looks = getattr(self, "looks", 0) + 1; self.place = banner(self.looks % 3 == 0) or self.place
+                    bad = bad + 1 if np.linalg.norm(p - last) < 8 else 0; last, last_t = p, time.time()
+                    if bad >= 1 and windows(): inp(); return "message_opened"
+                    if bad >= 2:
+                        inp()
+                        for _ in range(8):            # an event freezes us before its first line shows
+                            if windows(): return "message_opened"
+                            if CAM.read() is None: return "scene_started"
+                            time.sleep(.25)
+                        return "blocked"
+                if time.time() - t0 > tmax: inp(); return "time"
+        inp(); time.sleep(.12); return "arrived"
+
+    def go(self, x, z, y=None, skip=None):
+        self.refresh(); p = pos(); q = np.array([x, p[1] if y is None else y, z], float)
+        pts, ok = self.ground.path(p, q, [f for i, f in actors(p) if i != skip])
+        if not pts: return dict(outcome="no_floor_here")
+        r = self.follow(pts); e = pos()
+        return dict(outcome=r if ok or r != "arrived" else "closest_reachable", left=round(math.hypot(x-e[0], z-e[2])), pos=e.round().tolist(), legs=len(pts) - 1)
+
+    def walk_to(self, px, py):
+        self.refresh(); m = CAM.get(self.data)
+        if m is None: return dict(outcome="cannot_walk_now")
+        w = self.ground.ray(m, px, py)
+        return dict(outcome="no_floor_at_pixel") if w is None else dict(target=w.round().tolist(), **self.go(w[0], w[2], w[1]))
+
+    def talk(self, i):
+        f = dict(actors()).get(i)
+        if f is None: return dict(outcome="no_such_person")
+        r = self.go(f[0], f[2], f[1], skip=i)
+        if r["outcome"] in ("message_opened", "scene_started", "new_area"): return dict(outcome=r["outcome"], text=self.dialog())      # something came up on the way
+        p = pos(); d = math.hypot(f[0]-p[0], f[2]-p[2])
+        if d > 25: self.follow([p, f], 3)
+        for _ in range(2):
+            press("A", .1); t0 = time.time(); t = []
+            while not t and time.time() - t0 < 1.6: time.sleep(.15); t = self.dialog()
+            if t: break
+        return dict(outcome="talking" if t else "no_reply", walked=r["outcome"], text=t)
+
+    def dialog(self):
+        w = windows(); return w[0] if w else []
+
+    def advance(self, limit=60):
+        """Read on through messages until a choice, a battle or control comes back. Nothing is skipped unread."""
+        log, last, quiet, t0 = [], None, 0, time.time()
+        while time.time() - t0 < limit:
+            b = battle()
+            if b and b["menu"]: return dict(outcome="battle", log=log)
+            w = windows()
+            if not w:
+                quiet += 1
+                if quiet >= 4 and CAM.get() is not None and pos().any():
+                    p = pos(); time.sleep(.5)
+                    if not windows() and CAM.read() is not None and np.linalg.norm(pos() - p) < 1: return dict(outcome="can_walk", log=log)
+                time.sleep(.3); continue
+            quiet = 0
+            for _ in range(20):                       # let the line finish typing
+                time.sleep(.15); n = windows()
+                if n == w: break
+                w = n or w
+            if len(w) > 1: return dict(outcome="choice", question=w[0], options=w[1], log=log)
+            if w[0] != last: log.append(" / ".join(w[0])); last = w[0]
+            press("A", .1); time.sleep(.35)
+        return dict(outcome="time", log=log)
+
+    def choose(self, n):
+        for _ in range(n): press("DOWN", .1); time.sleep(.25)
+        press("A", .1); time.sleep(.5)
+
+    def move(self, n, wait=45):
+        """Use move n (0-3) and wait until the next decision. Returns every battle message and both HP bars."""
+        b = battle()
+        if not b or not b["menu"]: return dict(outcome="not_your_turn", battle=b)
+        if b["menu"] == "command":
+            tap(290, 120)
+            for _ in range(20):
+                time.sleep(.15); b = battle()
+                if b and b["menu"] == "moves": break
+            else: return dict(outcome="moves_did_not_open", battle=b)
+        names = b["moves"]; want = n if isinstance(n, str) else names[n] if n < len(names) else None
+        if want not in names: return dict(outcome="no_such_move", moves=names)
+        time.sleep(.3); tap(255, 48 + 50 * names.index(want)); time.sleep(.4); log, cur, t0, gone = [], "", time.time(), 0
+        while time.time() - t0 < wait:
+            b = battle(); m = b and b["message"] or ""
+            if not b: gone += 1
+            else: gone = 0
+            if gone > 5: return dict(outcome="battle_over", asked=want, log=log)
+            if m and m != cur:
+                if log and (m.startswith(log[-1]) or log[-1].startswith(m)): log[-1] = max(m, log[-1], key=len)
+                else: log.append(m)
+                cur = m
+            if b and b["menu"] and time.time() - t0 > 2: return dict(outcome="your_turn", asked=want, log=[x for x in log if not x.startswith("What will")], battle=b)
+            if b and not b["menu"] and m == cur and m.endswith(("!", ".", "?")) and time.time() - t0 > 6: press("B", .06)
+            time.sleep(.15)
+        return dict(outcome="time", log=log, battle=b)
+
+
+def tap(x, y):
+    inp(touch=(x, y)); time.sleep(.12); inp(); time.sleep(.1)
+
+
+def windows(data=None):
+    """Open field message windows, grouped: [message lines] or [message lines, choice lines]."""
+    L = lines(data) if data and len(data) > 0x3000000 else None
+    L = [(a, t) for a, t in (L if L is not None else _span(0x32000000, 0x33000000)) if 0x32000000 <= a < 0x33000000 and t != "12,345,678"]
+    out, prev = [], None
+    for a, t in L:
+        if prev is None or a - prev > 0x8000: out.append([])
+        out[-1].append(t); prev = a
+    return out
+
+
+def _span(lo, hi):
+    global LO
+    keep = LO; LO = lo
+    try: return lines(heap(lo, hi))
+    finally: LO = keep
+
+
+def battle():
+    """Both sides while a battle is running, else None."""
+    data = rd(0x30000000, 0x10000); mons = {}
+    for i in range(0, len(data) - 0x18, 4):
+        h, z, _, sp, mx, cu = struct.unpack_from("<IIIHHH", data, i)
+        if z == 0 and LO <= h < 0x34000000 and 0 < sp <= 807 and 0 < mx <= 999 and cu <= mx: mons.setdefault((sp, mx), cu)
+    if not mons: return None
+    t = [(a, x) for a, x in _span(0x30300000, 0x30C00000)]; msg = [x for a, x in t if 0x30380000 <= a < 0x30390000]; ui = [x for a, x in t if 0x30B00000 <= a]
+    if not any(0x30330000 <= a < 0x30380000 for a, _ in t): return None
+    menu = "moves" if any("Move info" in x for x in ui) else "command" if msg and msg[-1].startswith("What will") and msg[-1].endswith("?") else None
+    return dict(menu=menu, message=msg[-1] if msg else "", names=[x for a, x in t if 0x30330000 <= a < 0x30360000], mons=[dict(species=k[0], max_hp=k[1], hp=v) for k, v in mons.items()],
+                moves=[x for x in ui if "Move info" not in x and len(x) > 1][::-1])

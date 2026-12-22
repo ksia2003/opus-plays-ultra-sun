@@ -1,0 +1,218 @@
+"""Battle as single commands. Every command returns all messages that appeared, what changed, and the next decision to make."""
+import re, struct
+from boot import time
+from PIL import ImageStat
+import ui, menu
+from addr import A
+import game as G
+from boot import press, rd
+
+UI = ((0x30000000, 0x31200000),)
+LEARN = re.compile(r"Forget a move|Forget!|Give up on|Keep old moves|Should a move be|to forget another move|stop learning|Which move", re.I)
+COMMAND = dict(pokemon=(40, 75), bag=(40, 160), fight=(290, 120), run=(160, 222))
+N = menu.N
+
+
+SIDES, STEP = A.SIDES, 0x330                 # live battle records: six for each of four sides; ours, a partner's, theirs, a second foe's
+
+
+def _records():
+    """{place in the table: record}. They outlive the battle."""
+    d = rd(SIDES, STEP * 24 + 0x18) or b""; out = {}
+    for i in range(24):
+        if len(d) < STEP * i + 0x18: break
+        h, z, _, sp, mx, cu = struct.unpack_from("<IIIHHH", d, STEP * i)
+        if z == 0 and 0x30000000 <= h < 0x34000000 and 0 < sp <= 807 and 0 < mx <= 999 and cu <= mx: out[i] = dict(name=N["species"][sp], species=sp, hp=cu, max_hp=mx)
+    return out
+
+
+def mons(): return list(_records().values())
+def foes(): return [r for i, r in _records().items() if i >= 12]
+
+
+def bag_rows(low): return [i for i in low if (i["x"] == 235 and 40 <= i["y"] <= 220) or (i["x"] == 237 and i["y"] < 205)]      # Sun, Ultra Sun
+
+
+def state(s=None):
+    """None when no battle is on. menu: command, moves, party, party_forced, switch_offer, bag, balls, learn, choice or None (animation)."""
+    s = ui.scan(UI) if s is None else s; rec = _records(); theirs = [r for i, r in rec.items() if i >= 12]
+    if not rec: return None
+    top = [i for i in s if i["screen"] == "top"]; low = [i for i in s if i["screen"] == "bottom"]; t = [i["text"].replace("\n", " ") for i in low]
+    msg = " ".join(i["text"].replace("\n", " ") for i in sorted(top, key=lambda i: i["y"]) if i["x"] < 20 and i["y"] > 185 and len(i["text"]) > 5 and i["w"] > 200)
+    foes = [i["text"] for i in top if i["y"] < 60 and i["x"] > 200 and len(i["text"]) > 2 and not i["text"].isdigit()]
+    mine = [i["text"] for i in top if i["y"] > 150 and i["w"] < 200 and len(i["text"]) > 2 and not i["text"].isdigit()]
+    if any("Move info" in x for x in t): kind = "moves"
+    elif any(x.startswith(("Choose a Pok", "Which Pok")) for x in t) or "Switch" in t: kind = "party"
+    elif "Poké Balls" in t: kind = "balls"
+    elif bag_rows(low) and not _command_up(low): kind = "bag"
+    elif "Yes" in t or any(i["text"] == "Yes" for i in top): kind = "choice"
+    else: kind = "command" if _command_up(low) else None
+    known = {N["moves"][k] for p in G.party() for k in p["moves"]}
+    if kind != "moves" and (any(LEARN.search(i["text"]) for i in s) or sum(x in known for x in t) >= 4): kind = "learn"
+    return dict(menu=kind, message=msg, foes=[dict(name=f, hp_ratio=_share(f, theirs)) for f in foes], mine=[dict(name=a, **next(({k: x[k] for k in ("hp", "max_hp")} for x in party_hp() if x["name"] == a), {})) for a in mine],
+                moves=[i["text"] for i in sorted(low, key=lambda i: i["y"]) if 160 < i["x"] < 180 and i["y"] < 200] if kind == "moves" else [], text=t)
+
+
+def party_hp():
+    """The team with its HP as the battle has it: by place in the team, checked by species and full HP."""
+    r = _records(); out = []
+    for i, p in enumerate(G.party()):
+        x = r.get(i)
+        if not x or (x["species"], x["max_hp"]) != (p["species"], p["max_hp"]):
+            same = [y for k, y in r.items() if k < 6 and (y["species"], y["max_hp"]) == (p["species"], p["max_hp"])]; x = same[0] if len({y["hp"] for y in same}) == 1 else None
+        out.append(dict(p, hp=x["hp"]) if x else p)
+    return out
+
+
+def _share(name, theirs):
+    """What is left of a foe, as finely as its bar shows. Twins with different HP cannot be told apart by name."""
+    v = {round(x["hp"] / x["max_hp"] * 48) / 48 for x in theirs if x["name"] == name and x["hp"]} or {0.0 for x in theirs if x["name"] == name}; return v.pop() if len(v) == 1 else "unknown"
+
+
+def _command_up(low):
+    """FIGHT red on the right, POKEMON green and BAG amber on the left, at full brightness."""
+    if any(i["w"] > 60 for i in low): return False
+    im = menu.picture(); red, green, amber = (ImageStat.Stat(im.crop(b)).mean for b in ((262, 60, 318, 185), (4, 50, 70, 105), (4, 135, 70, 190)))
+    return red[0] > 150 and red[0] > red[1] + 80 and green[1] > 110 and green[1] > green[0] + 30 and amber[0] > 120 and amber[0] > amber[2] + 70
+
+
+def _to_command(tmax=20):
+    t0 = time.time(); last, still, bare = None, 0, 0
+    while time.time() - t0 < tmax:
+        b = state()
+        if b is None: return None
+        if b["menu"] == "command": return b
+        still = still + 1 if b["message"] and b["message"] == last else 0; last = b["message"]
+        if still > 5 and b["menu"] is None and not b["message"].startswith("What will"): press("A", .06); still = 0; continue      # a line that waits for a button
+        bare = bare + 1 if b["menu"] is None and not b["message"] else 0
+        if b["menu"] in ("moves", "party", "bag", "balls") or bare > 12: press("B", .1); time.sleep(.6); bare = 0      # bare: an empty pocket shows no text at all
+        else: time.sleep(.2)
+    return b
+
+
+def _back():
+    """Control is really back: we stand somewhere, a field camera looks at us, and it is still so a moment later. The camera often
+    lives at a new address after a battle, so it is looked for afresh, not only where it was."""
+    for _ in range(2):
+        if not G.pos().any() or G.CAM.get() is None or not menu.in_field() or menu.picture().getpixel((160, 20))[2] > 235: return False
+        time.sleep(.35)
+    return True
+
+
+def _resolve(asked, wait=120):
+    """Watch until the next decision; collects every line that was shown."""
+    log, last, t0, gone, still = [], "", time.time(), 0, 0
+    while time.time() - t0 < wait:
+        s = ui.scan(UI); b = state(s)
+        if b and not b["foes"] and not b["mine"] and not b["message"] and b["menu"] is None: b = None      # the records outlive the battle
+        if b is None:
+            gone += 1
+            if gone > 4 and G.windows(): gone = 1000                  # people are talking again: the battle is over, the talk is advance()'s
+            if gone == 1000 or gone > 4 and _back(): return dict(outcome="battle_over", asked=asked, log=log, party=[dict(name=m["name"], level=m["level"], hp=m["hp"], max_hp=m["max_hp"]) for m in G.party()])
+            if gone > 4:
+                t = [i["text"].replace("\n", " ") for i in ui.scan() if len(i["text"]) > 5]
+                if t and t[-1] not in log: log += [x for x in t if x not in log]
+                w = [i for i in ui.scan() if i["text"] in ("Yes", "No") or LEARN.search(i["text"])]
+                if w: return dict(outcome="question", asked=asked, log=log, text=t)
+                press("A", .08)
+            time.sleep(.3); continue
+        gone = 0; m = b["message"]
+        if m and m != last:
+            if log and m.startswith(log[-1]): log[-1] = m
+            elif not m.startswith("What will"[:max(4, len(m))]): log.append(m)
+            last, still = m, 0
+        else: still += 1
+        if time.time() - t0 > 1.5:
+            if b["menu"] == "moves" and still > 3: press("B", .1); time.sleep(.5); continue      # the move list is open: it is our turn, one step further in
+            if b["menu"] == "command":
+                for _ in range(12):                 # the name plates slide in a moment after the menu
+                    if b["foes"] and b["mine"]: break
+                    time.sleep(.15); b = state() or b
+                return dict(outcome="your_turn", asked=asked, log=log, battle={k: b[k] for k in ("foes", "mine")})
+            if b["menu"] == "party": return dict(outcome="choose_next_pokemon", asked=asked, log=log, party=[dict(slot=i + 1, name=p["name"], hp=p["hp"], max_hp=p["max_hp"]) for i, p in enumerate(party_hp())])
+            if b["menu"] in ("choice", "learn"): return dict(outcome="question", asked=asked, log=log, text=b["text"])
+            if b["menu"] is None and b["text"] and m.startswith("What will") and still > 12: return dict(outcome="choose_target", asked=asked, log=log, text=b["text"], battle={k: b[k] for k in ("foes", "mine")})
+        speech = m.endswith("?") and any(x.startswith("You defeated") for x in log) and not LEARN.search(m)      # the loser's last words may be a question to nobody
+        if still > 6 and b["menu"] is None and not m.startswith("What will") and (speech or m.endswith(("!", ".", "…"))): press("A", .06); still = 0
+        if still > 60 and b["menu"] is None and m.endswith("?"): return dict(outcome="question", asked=asked, log=log, text=b["text"] or [m])      # a question is never answered here, not even by its first line
+        time.sleep(.08)
+    return dict(outcome="time", asked=asked, log=log, battle=state())
+
+
+def move(name):
+    b = _to_command()
+    if not b: return dict(outcome="no_battle")
+    if b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
+    ui.tap(*COMMAND["fight"]); t0 = asked = time.time()
+    while time.time() - t0 < 8:
+        s = ui.scan(UI); b = state(s)
+        if b and b["menu"] == "moves": break
+        if b and b["menu"] == "command" and time.time() - asked > 1: ui.tap(*COMMAND["fight"]); asked = time.time()      # the menu can be drawn before it listens
+    else: return dict(outcome="moves_did_not_open", battle=b)
+    f = [i for i in s if i["screen"] == "bottom" and i["text"] == name]
+    if not f: press("B", .1); return dict(outcome="no_such_move", moves=b["moves"])
+    time.sleep(.2); ui.tap(f[0]["x"] + 60, f[0]["y"]); time.sleep(.8); b = state()
+    if b and b["menu"] == "moves": return dict(outcome="move_refused", asked=name, text=b["text"])
+    return _resolve(name)
+
+
+def switch(slot):
+    b = state()
+    if not b: return dict(outcome="no_battle")
+    if b["menu"] != "party":
+        b = _to_command()
+        if not b or b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
+        ui.tap(*COMMAND["pokemon"]); time.sleep(1.2)
+    name = party_hp()[slot - 1]["name"] if slot <= len(party_hp()) else None
+    f = [i for i in ui.scan(UI) if i["screen"] == "bottom" and i["text"] == name]
+    if not f: return dict(outcome="no_such_pokemon", party=[p["name"] for p in party_hp()])
+    ui.tap(f[0]["x"], f[0]["y"]); time.sleep(1.0)
+    f = [i for i in ui.scan(UI) if i["screen"] == "bottom" and i["text"] in ("Switch", "Switch In", "Send Out")]
+    if not f: t = [i["text"] for i in ui.scan(UI) if i["screen"] == "bottom"]; press("B", .1); return dict(outcome="cannot_switch", text=t)
+    ui.tap(f[0]["x"], f[0]["y"]); return _resolve("switch to " + name)
+
+
+def ball(name="Poké Ball"):
+    b = _to_command()
+    if not b or b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
+    press("Y", .1); time.sleep(.9)
+    for _ in range(30):
+        s = ui.scan(UI); cur = next((i["text"] for i in s if i["screen"] == "bottom" and i["x"] == 160 and i["y"] == A.BALL_Y), None)
+        if cur is None: press("B", .1); return dict(outcome="no_balls_here", text=[i["text"] for i in s if i["screen"] == "bottom"])
+        if cur in (name, name + "s"): press("A", .1); return _resolve("throw " + name)
+        press("RIGHT", .06); time.sleep(.25)
+    press("B", .1); return dict(outcome="not_in_bag")
+
+
+def item(name, slot):
+    """Use a bag item on party member slot during battle."""
+    if name.endswith("Ball"): return dict(outcome="use_ball_command_instead")
+    b = _to_command()
+    if not b or b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
+    ui.tap(*COMMAND["bag"]); time.sleep(1.2)
+    for tab in (170, 212, 253, 295):
+        ui.tap(tab, A.TAB_Y); time.sleep(.5); seen = None
+        for _ in range(25):
+            s = ui.scan(UI); rows = bag_rows([i for i in s if i["screen"] == "bottom"]); f = [i for i in rows if i["text"] == name]
+            if f: break
+            k = [i["text"] for i in rows]
+            if k == seen or not k: break
+            seen = k
+            for _ in range(7): press("DOWN", .04); time.sleep(.05)
+            time.sleep(.2)
+        if f: break
+    else:
+        press("B", .1); time.sleep(.5); return dict(outcome="not_usable_here")
+    ui.tap(f[0]["x"], f[0]["y"]); time.sleep(.8)
+    u = [i for i in ui.scan(UI) if i["screen"] == "bottom" and i["text"].startswith("Use")]
+    if u: ui.tap(u[0]["x"], u[0]["y"]); time.sleep(.8)
+    if not menu._pick_bag_target(slot, lambda: ui.scan(UI)): _to_command(); return dict(outcome="target_not_selected")
+    time.sleep(.8); s = ui.scan(UI); t = [i["text"].replace("\n", " ") for i in s if i["screen"] == "bottom" and i["x"] < 40 and i["y"] < 40 and len(i["text"]) > 6]
+    if any("effect" in x for x in t): _to_command(); return dict(outcome="no_effect", said=t)
+    return _resolve(f"{name} on slot {slot}")
+
+
+def run():
+    b = _to_command()
+    if not b or b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
+    ui.tap(*COMMAND["run"]); return _resolve("run")

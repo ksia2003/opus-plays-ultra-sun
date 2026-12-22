@@ -1,0 +1,19 @@
+import os, tempfile
+from nuzlocke import Rules
+f = os.path.join(tempfile.mkdtemp(), "nuz.json"); r = Rules(f); mon = lambda k, hp, name="Ember", sp="Litten", lv=9: dict(key=k, hp=hp, name=name, species=sp, level=lv)
+A, B = mon(1, 20), mon(2, 0, "Tiki", "Pikipek")
+assert r.see_party([A]) == [] and r.lost([A], []) is None
+assert r.see_party([A, B], "Route 1")[0]["name"] == "Tiki" and r.see_party([A, B]) == []                  # falls once
+healed = dict(B, hp=15, name="Renamed"); assert "fallen" in r.switch(healed) and r.switch(A) is None          # a rest or a new name does not bring it back
+assert r.item("Revive", B) and r.item("Potion", healed) and r.item("Potion", A) is None and "Renamed" in r.heal([A, healed]) and r.heal([A]) is None
+assert r.meet(8, "Yungoos", 50, balls=0) is False and "8" not in r.places                                    # nothing counts before there are balls
+assert r.meet(8, "Pikipek", 51, 5) is False and "already own" in r.ball() and "8" not in r.places            # a double does not use the place up
+assert r.meet(8, "Grubbin", 52, 5) is True and r.ball() is None; r.over(caught=False)
+assert r.meet(8, "Grubbin", 52, 5) is False and r.ball(); r.over(False)                                      # its one chance is gone
+assert r.meet(8, "Wingull", 53, 5) is False and "first" in r.ball(); r.over(False)
+assert r.meet(24, "Wingull", 54, 5) is True; r.over(caught=True); assert r.places["24"]["end"] == "caught" and r.meet(24, "Abra", 55, 5) is False; r.over(False)
+assert r.meet(0, "Abra", 56, 5) is None and r.ball() is None                                                 # unknown place: not judged
+assert r.meet(30, "Zubat", 60, balls=0) is True and r.places["30"]["end"] == "open"; r.over(False); assert r.meet(30, "Abra", 61, 5) is False; r.over(False)      # running dry is no excuse
+s = Rules(f); assert "2" in s.dead and s.places["24"]["end"] == "caught" and s.switch(B)                     # survives a restart
+assert s.lost([B], [A]) == "whiteout" and s.lost([B], []) == "over" and s.lost([A, B], []) is None
+print("nuzlocke rules ok")

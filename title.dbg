@@ -1,0 +1,6 @@
+t=_real.time(); n=0
+while _real.time()-t<33:
+    x=[i["text"] for i in ui.scan()]
+    if G.pos().any() and G.CAM.get() is not None and menu.in_field() and _free(): print("in the field",G.pos().round().tolist(),round(_real.time()-t)); break
+    if n%4==0: print(round(_real.time()-t),x[:5],flush=True)
+    boot.press("A",.1); time.sleep(1.5); n+=1

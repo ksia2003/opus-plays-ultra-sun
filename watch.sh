@@ -1,0 +1,3 @@
+#!/bin/bash
+# watch.sh <run> : one line for each thing worth looking at in a run
+tail -n ${2:-0} -F $(dirname $0)/runs/$1.out | sed -u 's/\\"/"/g' | grep -E --line-buffered -o '^ask failed.{0,200}|^Traceback.*|^[A-Za-z]*Error.*|PC failed.{0,160}|emulator silent.*|cache broke.*|"reason": "(error|time_limit|game_silent|lost|strategy_time)".{0,240}|[a-z_]+\([^()]*\) -> \{"outcome": "(refused|moves_did_not_open|no_such_move|cannot_switch|unclear|not_saved|move_refused|choose_target|choose_next_pokemon|event_started|voted|no_effect|not_healed|nurse_not_reached|list_did_not_open|pc_not_reached|time|no_reply)".{0,160}|"fallen": \[.{0,80}|wants to learn.{0,120}|is evolving.{0,80}|did not learn.{0,40}'

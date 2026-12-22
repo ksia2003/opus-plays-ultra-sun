@@ -1,0 +1,8 @@
+An AI plays Pokémon Ultra Sun by itself, under Nuzlocke rules: fainted Pokémon are gone, one catch per area, every catch gets a name. No walkthrough, no web search, no reloading. The game runs at 3x speed; the music doesn't.
+
+Vote in the poll here, or in Twitch chat, when it asks: https://www.twitch.tv/ksia2003
+
+- Player: Claude Opus 5.6. It sees the screen and reads the game's text, writes a short piece of code for each step, and decides every battle turn itself.
+- "Strategy time" is when it stops to rethink the whole team.
+- The numbers at the bottom left: time played, model, thinking depth, and what the run would have cost at API prices.
+- Catch rates are raised for everything except legendaries and Ultra Beasts, so that bad luck with balls does not end a catch.

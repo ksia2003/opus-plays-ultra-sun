@@ -1,0 +1,66 @@
+"""Nuzlocke rules, kept by the harness: what has fallen stays fallen, one catch a place, every catch named.
+Pure bookkeeping: it is told what the game shows and answers whether a command may go ahead. The host asks it before acting."""
+import json, os
+
+REVIVE = {"Revive", "Max Revive", "Revival Herb", "Sacred Ash", "Max Honey"}
+
+
+class Rules:
+    def __init__(self, file):
+        self.file = file
+        try: d = json.load(open(file, encoding="utf-8"))
+        except (OSError, ValueError): d = {}
+        self.dead, self.places, self.owned, self.battle = d.get("dead", {}), d.get("places", {}), d.get("owned", {}), None; self.armed = d.get("armed", False)      # has ever had a ball
+
+    def save(self):
+        with open(self.file + ".new", "w", encoding="utf-8") as f: json.dump(dict(dead=self.dead, places=self.places, owned=self.owned, armed=self.armed), f, ensure_ascii=False)
+        os.replace(self.file + ".new", self.file)
+
+    # -------------------------------------------------- what the game shows
+    def see_party(self, party, where=None):
+        """Call after everything that can hurt or heal. A Pokemon is known by its own constant, not by its name or slot. Returns the newly fallen."""
+        new = []
+        for m in party:
+            k = str(m["key"]); self.owned[k] = dict(name=m["name"], species=m["species"])
+            if m["hp"] == 0 and k not in self.dead: self.dead[k] = dict(name=m["name"], species=m["species"], level=m["level"], where=where); new.append(self.dead[k])
+        for p in self.places.values():
+            if p["end"] == "open" and p["key"] in self.owned: p["end"] = "caught"
+        if new or party: self.save()
+        return new
+
+    def meet(self, place, species, key, balls):
+        """A wild battle began. The first Pokemon met in a place is the one that may be caught there; a species already owned does not use the place up,
+        and nothing counts before the first ball is in the bag. From then on every place counts, balls left or not: coming without any is the player's own
+        doing, and must not be a way to look around for free. Returns whether this one may be caught."""
+        self.battle = dict(place=place, key=str(key), may=False)
+        if not place: self.battle.update(may=None); return None      # the place could not be read: do not guess, let it pass and say so
+        self.armed = self.armed or bool(balls); p = self.places.get(str(place))
+        if p: self.battle["may"] = p["key"] == str(key) and p["end"] == "open"
+        elif not self.armed: pass
+        elif any(o["species"] == species for o in self.owned.values()): self.battle["why"] = "already own one"
+        else: self.places[str(place)] = dict(species=species, key=str(key), end="open"); self.battle["may"] = True; self.save()
+        return self.battle["may"]
+
+    def called(self, key):
+        """An ally the wild one called in is never the first of its place."""
+        if self.battle: self.battle["ally"] = str(key)
+
+    def over(self, caught):
+        p = self.battle and self.places.get(str(self.battle["place"]))
+        if p and p["key"] == self.battle["key"] and p["end"] == "open": p["end"] = "caught" if caught else "gone"; self.save()
+        self.battle = None
+
+    # -------------------------------------------------- may this command go ahead? None, or the reason why not
+    def switch(self, m): return f"{m['name']} has fallen and is out of this run" if str(m["key"]) in self.dead else None
+    def item(self, name, m=None): return f"{name} would bring back the fallen; not in this run" if name in REVIVE else self.switch(m) if m else None
+
+    def ball(self):
+        if not self.battle or self.battle["may"] in (True, None): return None
+        return "you already own this species, so it does not count as this place's catch and may not be caught" if self.battle.get("why") else "only the first Pokemon met in each place may be caught, and this is not it"
+
+    def heal(self, party): f = [m["name"] for m in party if str(m["key"]) in self.dead]; return "put the fallen in a PC box first: " + ", ".join(f) if f else None
+    def alive(self, mons): return [m for m in mons if str(m["key"]) not in self.dead]
+
+    def lost(self, party, boxed):
+        """None while the team stands; "whiteout" when only boxed ones are left; "over" when nobody is."""
+        return None if self.alive(party) else "whiteout" if self.alive(boxed) else "over"
