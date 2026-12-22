@@ -132,7 +132,8 @@ def _resolve(asked, wait=120):
             if b["menu"] == "party": return dict(outcome="choose_next_pokemon", asked=asked, log=log, party=[dict(slot=i + 1, name=p["name"], hp=p["hp"], max_hp=p["max_hp"]) for i, p in enumerate(party_hp())])
             if b["menu"] in ("choice", "learn"): return dict(outcome="question", asked=asked, log=log, text=b["text"])
             if b["menu"] is None and b["text"] and m.startswith("What will") and still > 12: return dict(outcome="choose_target", asked=asked, log=log, text=b["text"], battle={k: b[k] for k in ("foes", "mine")})
-        speech = m.endswith("?") and any(x.startswith("You defeated") for x in log) and not LEARN.search(m)      # the loser's last words may be a question to nobody
+        # the loser's last words may be a question to nobody. "You defeated ..." can go by unseen, so a stage without name plates and nothing to pick will do, after a longer look
+        speech = m.endswith("?") and not LEARN.search(m) and (any(x.startswith("You defeated") for x in log) or still > 25 and not b["foes"] and not b["mine"] and "nickname" not in m)
         if still > 6 and b["menu"] is None and not m.startswith("What will") and (speech or m.endswith(("!", ".", "…"))): press("A", .06); still = 0
         if still > 60 and b["menu"] is None and m.endswith("?"): return dict(outcome="question", asked=asked, log=log, text=b["text"] or [m])      # a question is never answered here, not even by its first line
         time.sleep(.08)
