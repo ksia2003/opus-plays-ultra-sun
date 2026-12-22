@@ -25,7 +25,7 @@ class Stop(BaseException):
 
 
 class Run:
-    deadline = None; thread = None; log = []; images = []; acted = False; wild = False; boss = False; options = []; intro = None; rules = None; sheet = None; known = None; due = []; filed = None; ask = None
+    deadline = None; thread = None; log = []; images = []; acted = False; wild = False; boss = False; options = []; intro = None; rules = None; sheet = None; known = None; due = []; filed = None; ask = None; dark = None
 
 
 R = Run()
@@ -160,7 +160,13 @@ def report_problem(text):
 
 
 def _free():
-    """Do we really have control? Only a nudge tells: between the parts of an event the field looks just like this."""
+    """Do we really have control? Rotom's face on the lower screen tells. Only where it is not to be seen, or stays dark for no reason, does a nudge have to."""
+    lit = menu.rotom_face()
+    if lit:
+        R.dark = None; time.sleep(.3); return menu.rotom_face() is True and not G.windows() and not _fight()
+    if lit is False:
+        R.dark = R.dark or time.time()
+        if time.time() - R.dark < 6: return False
     def push(x, y): a = G.pos(); boot.inp(cp=(x * 0x9A, y * 0x9A)); time.sleep(.14); boot.inp(); time.sleep(.12); return G.pos() - a
     for x, y in ((0, 1), (1, 0), (0, -1), (-1, 0)):
         d = push(x, y); n = math.hypot(d[0], d[2])
@@ -606,6 +612,7 @@ def _keep(code):
     for k, v in NS.items():
         if k in base and base[k] is v or k in COMMANDS or k in QUIET or k == "__builtins__": continue
         if re.match(r"(def|import|from) ", old.get(k, "")): new[k] = old[k]; continue
+        if callable(v) and getattr(v, "__name__", "") in COMMANDS and k not in base: new[k] = f"{k} = {v.__name__}"; continue      # another name for a command
         r = repr(v)
         with contextlib.suppress(Exception):
             if len(r) < 4000 and ast.literal_eval(r) == v: new[k] = f"{k} = {r}"

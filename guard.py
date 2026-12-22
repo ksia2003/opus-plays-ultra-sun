@@ -8,7 +8,7 @@ SAFE = """abs all any bool chr dict divmod enumerate filter float frozenset int 
 round set slice sorted str sum tuple zip True False None Exception ArithmeticError AssertionError AttributeError IndexError KeyError LookupError NameError
 RuntimeError StopIteration TypeError ValueError ZeroDivisionError""".split()
 INNER = re.compile(r"^(_|gi_|cr_|ag_|f_|tb_|co_|func_|im_)|^(format|format_map|mro|with_traceback)$")
-NOT = (ast.ClassDef, ast.AsyncFunctionDef, ast.Await, ast.AsyncFor, ast.AsyncWith, ast.Global)
+NOT = (ast.ClassDef, ast.AsyncFunctionDef, ast.Await, ast.AsyncFor, ast.AsyncWith)
 
 
 class NotAllowed(Exception): pass
@@ -35,7 +35,7 @@ def check(code):
     for n in ast.walk(tree):
         if isinstance(n, NOT): raise NotAllowed(f"line {n.lineno}: {type(n).__name__} is not available")
         for name in ([n.attr] if isinstance(n, ast.Attribute) else [n.id] if isinstance(n, ast.Name) else [n.name, n.asname or ""] if isinstance(n, ast.alias) else [n.name] if isinstance(n, (ast.FunctionDef, ast.ExceptHandler)) and n.name
-                     else [n.arg] if isinstance(n, (ast.arg, ast.keyword)) and n.arg else []):
+                     else [n.arg] if isinstance(n, (ast.arg, ast.keyword)) and n.arg else n.names if isinstance(n, (ast.Global, ast.Nonlocal)) else []):
             if name == "_" and not isinstance(n, ast.Attribute): continue
             if name.startswith("__") or isinstance(n, ast.Attribute) and INNER.search(name): raise NotAllowed(f"line {getattr(n, 'lineno', '?')}: {name} is not available")
         if isinstance(n, ast.MatchClass): raise NotAllowed(f"line {n.lineno}: class patterns are not available")

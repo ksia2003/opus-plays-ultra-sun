@@ -4,6 +4,7 @@ from boot import time
 import ui
 from boot import inp, press, rd, screens
 import game as G
+from PIL import ImageStat
 from addr import A
 
 N = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "names.json"), encoding="utf-8"))
@@ -52,6 +53,15 @@ OTHER = ((0x30800000, 0x33000000),)         # dex, ride list, maps, field window
 
 
 ROTOM = []                                  # what the lower screen said when the field was last looked at
+
+
+def rotom_face(im=None):
+    """Rotom's face around the map is lit while we have control and dimmed while an event has it (12-23: 1628 pictures, 40-60 against 160-200, nothing between).
+    True, False, or None when the lower screen shows something else."""
+    im = im or picture(); mean = lambda box: ImageStat.Stat(im.crop(box)).mean[:3]; (r, g, b), (r2, g2, b2) = mean((0, 180, 8, 220)), mean((312, 180, 320, 220))
+    r, g, b = (r + r2) / 2, (g + g2) / 2, (b + b2) / 2
+    if r < 1.8 * max(g, b) + 5 or max(mean((152, 14, 168, 34))) > 110: return None
+    return True if r > 130 else False if r < 100 else None
 
 
 def in_field():
