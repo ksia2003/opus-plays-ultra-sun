@@ -8,7 +8,7 @@ P = lambda t, x, y, screen="top", w=90: dict(text=t, x=x, y=y, screen=screen, w=
 low = lambda t, x=160, y=100, w=120: P(t, x, y, "bottom", w)
 party = [dict(key=1, name="Aria", species=728, hp=35, max_hp=35, level=11, moves=[55], pp=[25]), dict(key=2, name="Volta", species=736, hp=27, max_hp=27, level=8, moves=[11], pp=[30])]
 rec = {0: dict(name="Popplio", species=728, hp=35, max_hp=35), 1: dict(name="Grubbin", species=736, hp=27, max_hp=27), 12: dict(name="Gumshoos", species=735, hp=40, max_hp=40), 18: dict(name="Yungoos", species=734, hp=20, max_hp=20)}
-fight._records = lambda: rec; G.party = lambda: party; G.windows = lambda *a: []; fight._command_up = lambda l: False; fight._back = lambda: False
+RECORDS = fight._records; fight._records = lambda: rec; G.party = lambda: party; G.windows = lambda *a: []; fight._command_up = lambda l: False; fight._back = lambda: False
 SCREEN, PRESSED, TAPPED = [[]], [], []
 ui.scan = lambda *a: (clock.__setitem__(0, clock[0] + .03), SCREEN[0])[1]
 fight.press = lambda b, h=0: PRESSED.append(b)
@@ -48,4 +48,30 @@ SCREEN[0] = [P("Popplio", 330, 20), P("Popplio", 120, 40), low("Popplio", 80, 60
 b = fight.state(); assert b["menu"] == "target" and len(b["foes"]) == 2, b; q = fight._targets(SCREEN[0], b); assert [(i["x"], i["y"]) for i in q] == [(80, 60), (240, 60), (80, 150), (240, 150)], q
 rec[6] = dict(rec[12]); party[1]["name"] = "Volta"; SCREEN[0] = [low("Popplio", 240, 60), low("Popplio", 80, 150), low("Aria", 240, 150)]      # a partner's twin of the foe, name plates gone
 b = fight.state(); q = fight._targets(SCREEN[0], b); assert b["menu"] == "target" and (q[0]["x"], q[0]["y"]) == (240, 60), q
+
+# an Illusion: the plate shows Zephyr's name, but it is Shade who stands there and is hurt
+import struct
+party[:] = [dict(key=1, name="Aria", species=728, hp=44, max_hp=44, level=15, moves=[55], pp=[25]), dict(key=2, name="Shade", species=570, hp=37, max_hp=37, level=13, moves=[228], pp=[20]), dict(key=3, name="Zephyr", species=425, hp=43, max_hp=43, level=11, moves=[16], pp=[35])]
+raw = bytearray(fight.STEP * 24 + 0x20)
+def record(i, like, sp, mx, cu, lv, flags): struct.pack_into("<IIIHHH", raw, fight.STEP * i, 0x3002F000 + i * 0x1E4, like and 0x3002F000 + (like - 1) * 0x1E4, 1000, sp, mx, cu); raw[fight.STEP * i + 0x18] = lv; raw[fight.STEP * i + 0x1C] = flags
+record(0, 0, 728, 44, 44, 15, 0x40); record(1, 3, 570, 40, 11, 14, 0x80); record(2, 0, 425, 43, 43, 11, 0); record(12, 0, 425, 32, 32, 8, 0x80)
+fight.rd = lambda a, n: bytes(raw[a - fight.SIDES:a - fight.SIDES + n]); fight._records = RECORDS
+assert [(m["name"], m["level"], m["hp"], m["max_hp"]) for m in fight.party_hp()] == [("Aria", 15, 44, 44), ("Shade", 14, 11, 40), ("Zephyr", 11, 43, 43)], fight.party_hp()
+assert fight._ours(["Zephyr"]) == [dict(name="Shade", looks_like="Zephyr", hp=11, max_hp=40)] and fight._ours(["Aria"])[0]["hp"] == 44
+raw[2 * fight.STEP + 0x1C] = 0x80; assert sorted((m["name"], m["hp"]) for m in fight._ours(["Zephyr", "Zephyr"])) == [("Shade", 11), ("Zephyr", 43)]      # both out at once
+raw[fight.STEP + 0x1C] = 0x40; assert fight._ours(["Zephyr"]) == [dict(name="Zephyr", hp=43, max_hp=43)]      # now it is Zephyr itself
+
+# lines shorter than one full look are heard all the same, each once and whole
+AT = 0x30377030; box = [0, ""]; lines = ["Aria used Water Gun!", "It’s super effective!", "The opposing Zubat used Absorb!", "Aria used Water Gun!"]
+def memory(a, n):
+    if a != AT: return bytes(n)
+    k = int((clock[0] - box[0]) / .12); t = lines[k] if k < len(lines) else ""; t = t[:max(1, int((clock[0] - box[0]) % .12 / .02 * 8))]
+    return (struct.pack("<I", AT + 0x140) + bytes(0x13C) + t.encode("utf-16le") + bytes(n))[:n]
+fight.rd = memory; fight.Ear.boxes = {AT: "an old line"}; ear = fight.Ear(); box[0] = clock[0] - .1; got = []
+for _ in range(60): clock[0] += .01; ear.listen()
+got = ear.take(); assert got == lines, got
+new = P("A wild Abra appeared!", 10, 228, w=345); new["addr"] = 0x3037ada8; old = P("Aria used Water Gun!", 10, 208, w=370); old["addr"] = AT
+assert ear.learn([new, old]) == ["A wild Abra appeared!"] and ear.learn([new, old]) == []                               # only the new box speaks through the slow look
+log = []; [fight._note(log, m) for m in ("Aria used", "Aria used Water Gun!", "What will Aria do?", "It’s super effective!")]; assert log == ["Aria used Water Gun!", "It’s super effective!"]
+fight.rd = lambda a, n: bytes(n); ear.listen(); assert not fight.Ear.boxes                                               # a box that is gone is forgotten
 print("battle pages ok")

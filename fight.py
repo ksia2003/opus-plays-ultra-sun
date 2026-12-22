@@ -21,11 +21,11 @@ SIDES, STEP = A.SIDES, 0x330                 # live battle records: six for each
 
 def _records():
     """{place in the table: record}. They outlive the battle."""
-    d = rd(SIDES, STEP * 24 + 0x18) or b""; out = {}
+    d = rd(SIDES, STEP * 24 + 0x20) or b""; out = {}
     for i in range(24):
-        if len(d) < STEP * i + 0x18: break
-        h, z, _, sp, mx, cu = struct.unpack_from("<IIIHHH", d, STEP * i)
-        if z == 0 and 0x30000000 <= h < 0x34000000 and 0 < sp <= 807 and 0 < mx <= 999 and cu <= mx: out[i] = dict(name=N["species"][sp], species=sp, hp=cu, max_hp=mx)
+        if len(d) < STEP * i + 0x20: break
+        h, z, _, sp, mx, cu = struct.unpack_from("<IIIHHH", d, STEP * i)      # z: whom it is disguised as (Illusion), else 0
+        if (z == 0 or 0x30000000 <= z < 0x34000000) and 0x30000000 <= h < 0x34000000 and 0 < sp <= 807 and 0 < mx <= 999 and cu <= mx: out[i] = dict(name=N["species"][sp], species=sp, hp=cu, max_hp=mx, level=d[STEP * i + 0x18], out=bool(d[STEP * i + 0x1C] & 0x80), me=h, like=z)
     return out
 
 
@@ -56,8 +56,21 @@ def state(s=None):
     known = {N["moves"][k] for p in G.party() for k in p["moves"]}
     if kind != "moves" and (any(LEARN.search(i["text"]) for i in s) or sum(x in known for x in t) >= 4): kind = "learn"
     if kind is None and len(q := _targets(s, dict(foes=foes, mine=mine), theirs)) > 1 and any(i["theirs"] for i in q): kind = "target"
-    return dict(menu=kind, message=msg, foes=[dict(name=f, hp_ratio=_share(f, theirs)) for f in foes], mine=[dict(name=a, **next(({k: x[k] for k in ("hp", "max_hp")} for x in party_hp() if x["name"] == a), {})) for a in mine],
+    return dict(menu=kind, message=msg, foes=[dict(name=f, hp_ratio=_share(f, theirs)) for f in foes], mine=_ours(mine),
                 moves=[i["text"] for i in sorted(low, key=lambda i: i["y"]) if 160 < i["x"] < 180 and i["y"] < 200] if kind == "moves" else [], text=t)
+
+
+def _ours(plates):
+    """Ours on the field by the names their plates show. Under an Illusion a plate shows another's name; the records tell who really stands there. With both of
+    them out two plates read the same: then each gets one, with its own HP, though which stands on which side cannot be told."""
+    p, r = party_hp(), _records(); out = []
+    for shown in plates:
+        real = next((i for i, x in enumerate(p) if x["name"] == shown), None); may = []
+        if real is not None:
+            may = [dict(name=x["name"], looks_like=shown, hp=x["hp"], max_hp=x["max_hp"]) for i, x in enumerate(p) if i != real and (q := r.get(i, {})).get("like") and q.get("out") and q["hp"] > 0 and q["like"] == r.get(real, {}).get("me")]
+            me = dict(name=shown, hp=p[real]["hp"], max_hp=p[real]["max_hp"]); may = [me] + may if r.get(real, {}).get("out") else may or [me]
+        k = sum(o.get("looks_like", o["name"]) == shown for o in out); out.append(may[min(k, len(may) - 1)] if may else dict(name=shown))
+    return out
 
 
 def party_hp():
@@ -68,7 +81,7 @@ def party_hp():
         x = r.get(i)
         if not x or not fits(x, p):
             same = [y for k, y in r.items() if k < 6 and fits(y, p)]; x = same[0] if len({(y["hp"], y["max_hp"]) for y in same}) == 1 else None
-        out.append(dict(p, hp=x["hp"], max_hp=x["max_hp"]) if x else p)
+        out.append(dict(p, hp=x["hp"], max_hp=x["max_hp"], level=max(p["level"], x.get("level", 0)) if x.get("level", 0) <= 100 else p["level"]) if x else p)
     return out
 
 
@@ -107,6 +120,37 @@ def _back():
     return True
 
 
+class Ear:
+    """Follows the lines of the battle's message box by reading only that box, many times a second. A full look at the screen takes longer than a short line
+    stays up at this speed. The boxes are learned from full looks; each points at its own text, which tells whether it is still one."""
+    boxes = {}                                # address: the text it held when last read
+
+    def __init__(self): self.new = []            # what changed since the last turn was watched counts as new: the first line can be up before the watching starts
+
+    def _read(self, a):
+        d = rd(a, 0x140 + 400)
+        if not d or len(d) < 0x142 or struct.unpack_from("<I", d)[0] != a + 0x140: self.boxes.pop(a, None); return
+        t = ui.text_at(d, 0x140, 396).replace("\n", " ").strip()
+        if t == self.boxes.get(a) or len(t) < 4 or ui.PLACE.match(t): return
+        self.boxes[a] = t
+        if self.new and t.startswith(self.new[-1]): self.new[-1] = t      # still being written
+        else: self.new.append(t)
+
+    def listen(self):
+        for a in list(self.boxes): self._read(a)
+
+    def learn(self, s):
+        """The lines in boxes not known yet, top to bottom; those of known boxes are heard anyway."""
+        new = []
+        for i in sorted(s, key=lambda i: i["y"]):
+            if i["screen"] == "top" and i["x"] < 20 and i["y"] > 185 and len(i["text"]) > 5 and i["w"] > 200 and i["addr"] not in self.boxes:
+                new.append(i["text"].replace("\n", " ").strip())
+                if i["addr"]: self.boxes[i["addr"]] = new[-1]
+        return new
+
+    def take(self): t, self.new = self.new, []; return t
+
+
 FELL = {}                                     # ours that were seen at 0 HP in the battle: after a lost one the game heals the team before anyone looks
 
 
@@ -130,14 +174,29 @@ def _targets(s, b, theirs=None):
 
 def _resolve(asked, wait=120, target=None):
     """Watch until the next decision; collects every line that was shown."""
-    log, last, t0, gone, still, zero = [], "", time.time(), 0, 0, {}
+    ear, log = Ear(), []; ui.between[0] = ear.listen
+    try:
+        r = _watch(asked, wait, target, ear, log); ear.listen()
+        for m in ear.take(): _note(log, m)       # what came up while the decision was being looked at
+        return r
+    finally: ui.between[0] = None
+
+
+def _note(log, m):
+    if log and m.startswith(log[-1]): log[-1] = m
+    elif not m.startswith("What will"[:max(4, len(m))]) and not m.endswith("is awaiting your directions..."): log.append(m)
+
+
+def _watch(asked, wait, target, ear, log):
+    last, t0, gone, still, zero = "", time.time(), 0, 0, {}
     while time.time() - t0 < wait:
         s = ui.scan(UI); no = [x for x in (i["text"].replace("\n", " ") for i in s) if NO.match(x)]
         if no:                                       # the ball or the item stays in the bag: read the reason, and go back to where the turn is chosen
             time.sleep(.6); press("A", .1); time.sleep(.6); b = _to_command(6)
             if b and b["menu"] == "command": return dict(outcome="not_allowed", asked=asked, said=no, log=log)
             return dict(outcome="question", asked=asked, said=no, log=log, text=b["text"] if b else no)
-        b = state(s)
+        b = state(s); heard = ear.take()
+        for m in heard + ear.learn(s): _note(log, m)
         if b and not b["foes"] and not b["mine"] and not b["message"] and b["menu"] is None: b = None      # the records outlive the battle
         if b is None:
             gone += 1
@@ -152,11 +211,8 @@ def _resolve(asked, wait=120, target=None):
             time.sleep(.3); continue
         gone = 0; m = b["message"]
         if b["foes"] or b["mine"]: _watch_fallen(zero)
-        if m and m != last:
-            if log and m.startswith(log[-1]): log[-1] = m
-            elif not m.startswith("What will"[:max(4, len(m))]): log.append(m)
-            last, still = m, 0
-        else: still += 1
+        if m and m != last: last, still = m, 0
+        else: still = 0 if heard else still + 1
         if time.time() - t0 > 1.5:
             if b["menu"] == "moves" and still > 3: press("B", .1); time.sleep(.5); continue      # the move list is open: it is our turn, one step further in
             if b["menu"] == "command":
@@ -176,7 +232,7 @@ def _resolve(asked, wait=120, target=None):
         speech = m.endswith("?") and not LEARN.search(m) and (any(x.startswith("You defeated") for x in log) or still > 25 and not b["foes"] and not b["mine"] and "nickname" not in m)
         if still > 6 and b["menu"] is None and not m.startswith("What will") and (speech or m.endswith(("!", ".", "…"))): press("A", .06); still = 0
         if still > 60 and b["menu"] is None and m.endswith("?"): return dict(outcome="question", asked=asked, log=log, text=b["text"] or [m])      # a question is never answered here, not even by its first line
-        time.sleep(.08)
+        time.sleep(.04); ear.listen(); time.sleep(.04)
     return dict(outcome="time", asked=asked, log=log, battle=state())
 
 

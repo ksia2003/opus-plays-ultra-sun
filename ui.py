@@ -9,7 +9,15 @@ FIELD = (0x31800000, 0x33000000)
 PLACE = re.compile(r"^[０-９あ\n：\s]+$")
 
 
-def dump(lo, hi): return b"".join(rd(a, 1 << 20) or bytes(1 << 20) for a in range(lo, hi, 1 << 20))
+between = [None]                          # called between the pieces of a long look, so that a line that comes and goes meanwhile is still heard
+
+
+def dump(lo, hi):
+    out = []
+    for a in range(lo, hi, 1 << 20):
+        out.append(rd(a, 1 << 20) or bytes(1 << 20))
+        if between[0]: between[0]()
+    return b"".join(out)
 
 
 def text_at(b, s, most=600):

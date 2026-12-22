@@ -105,8 +105,15 @@ def _note_wild(log, over=False):
         if re.search(r"challeng|would like to battle|sent out", t, re.I) and not re.search(r"\bwild\b", t, re.I): R.wild = False
 
 
+def _nowhere(r):
+    """The place reads 0,0,0 while a battle or a cut has us; a read that fails says nothing."""
+    try: return r.get("pos") == [0, 0, 0] or not G.pos().any()
+    except Exception: return False
+
+
 def _settled(r):
     """A walk that ended in a black screen: say whether we came out somewhere else or an event took over."""
+    if r["outcome"] in ("arrived", "closest_reachable", "blocked", "time", "no_floor_here", "not_picked_up", "door_did_not_open", "no_reply") and g.foot is not None and _nowhere(r): r["outcome"] = "scene_started"      # we stand nowhere: a battle or a cut took us in the very last step
     if r["outcome"] not in ("scene_started", "new_area"): return r
     r.pop("left", None)
     t0 = time.time()
