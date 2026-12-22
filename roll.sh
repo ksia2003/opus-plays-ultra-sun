@@ -1,6 +1,6 @@
 #!/bin/bash
 # roll.sh <run> [player options] : put the current tools into a running game without the viewers noticing: the player finishes its turn, the tools are
-# swapped, the same conversation goes on. Tools that fail the checks never get in; tools that do not work once in are taken out again (versions/good.tgz).
+# swapped, the same conversation goes on. WHY="what was wrong" ./roll.sh ... is the reason the public repository shows. Tools that fail the checks never get in; tools that do not work once in are taken out again (versions/good.tgz).
 cd $(dirname $0); R=$1; shift; mkdir -p versions; FILES="*.py *.sh names.json manual.md nuzlocke.md play.env title.dbg host.ps1"
 ./check.sh || { echo "not swapped: the checks failed; the game goes on with what it has"; exit 1; }
 echo roll > runs/$R/stop
@@ -14,7 +14,7 @@ works() {      # the host answers with a scene it can read, and the player finis
   systemctl --user stop gen7-$R; return 1
 }
 {      # read whole before it runs, since going back replaces this very file
-if works "$@"; then tar czf versions/$(date +%m%d-%H%M).tgz $FILES; tar czf versions/good.tgz $FILES; echo "carrying on with the new tools"
+if works "$@"; then tar czf versions/$(date +%m%d-%H%M).tgz $FILES; tar czf versions/good.tgz $FILES; echo "carrying on with the new tools"; timeout 60 ./publish.sh "${WHY:-Tools changed}"
 else
   tar czf versions/broken-$(date +%m%d-%H%M).tgz $FILES; tar xzf versions/good.tgz; echo "THE NEW TOOLS DID NOT WORK; back to the last good ones (mine are in versions/broken-*)"
   ./deploy.sh | grep host; ./play.sh $R "$@"
