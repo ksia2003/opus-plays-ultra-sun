@@ -311,6 +311,30 @@ def _advance(seconds, scenes):
     return dict(outcome="time", log=log)
 
 
+def _cursor(rows, im=None):
+    """Which of these rows (x, y of the words, on the upper screen) the red arrow stands at, or None."""
+    im = im or boot.screens()[0]; k = im.size[0] / 400; best = []
+    for x, y in rows:
+        box = im.crop((int((x - 72) * k), int((y - 9) * k), int((x - 18) * k), int((y + 9) * k))).convert("RGB"); best.append(sum(1 for r, g, b in box.getdata() if r > 190 and g < 100 and b < 100) / k / k)
+    top = max(best, default=0); return best.index(top) if top > 12 and sorted(best)[-2:][0] < top / 3 else None
+
+
+def _pick(option):
+    """Move the arrow until it is seen at the option, then press A. False when the list cannot be seen so."""
+    s = [i for i in ui.scan() if i["screen"] == "top"]; rows = []
+    for t in R.options:
+        at = [i for i in s if i["text"].replace("\n", " ") == t and i["x"] > 200]
+        if len(at) != 1: return False
+        rows.append((at[0]["x"], at[0]["y"]))
+    if len(rows) < 2 or [y for _, y in rows] != sorted(y for _, y in rows): return False
+    for _ in range(8):
+        at = _cursor(rows)
+        if at is None: return False
+        if at == option: boot.press("A", .1); time.sleep(.5); return True
+        boot.press("DOWN" if at < option else "UP", .1); time.sleep(.3)
+    return False
+
+
 def choose(option):
     """Pick from the open choice list, by its text or its place (0 is the first)."""
     w = G.windows()                              # what is open now, not what was open when it was last read
@@ -320,7 +344,9 @@ def choose(option):
         if not k: return dict(outcome="no_such_option", options=R.options)
         option = k[0]
     if R.options and not 0 <= option < len(R.options): return dict(outcome="no_such_option", options=R.options)
-    g.choose(option); return dict(outcome="chosen", option=R.options[option] if R.options else option)
+    time.sleep(.2)                               # the list can be drawn before it listens
+    if not _pick(option): g.choose(option)
+    return dict(outcome="chosen", option=R.options[option] if R.options else option)
 
 
 def _by_hand(text=None):
