@@ -44,7 +44,26 @@ class Deck:
     def over(self): return self.at >= self.end or self.gain <= 0 and self.to == 0
 
 
-decks, lock = [], threading.Lock()
+decks, lock, left = [], threading.Lock(), {}            # left: where each looping track was when something else cut in, and when
+
+
+def leave(n):
+    """The track gives way. It may be back in a moment: after an item's fanfare, or a battle."""
+    with lock:
+        for d in decks:
+            if d.t["n"] == n and d.to: left[n] = d.at, time.time()
+            d.to = 0.
+
+
+def enter(n):
+    """A track begins, or goes on from where it was within the last five minutes."""
+    at, when = left.pop(n, (0, 0)); back = T[n]["loop"] and not re.search("_vs|_win", T[n]["name"]) and time.time() - when < 300      # a battle always opens with its theme
+    with lock:
+        d = next((d for d in decks if d.t["n"] == n), None) if back else None
+        if d: d.to = 1.; return "goes on"
+    d = Deck(n); d.at = at if back and at < d.end else 0
+    with lock: decks.append(d)
+    return "goes on" if d.at else "begins"
 
 
 def feed(out, n, _t, _s):
@@ -67,14 +86,13 @@ def main():
                 if blank % 10 == 0:                # moved? look through the game's heap for a buffer of ours
                     for a in range(0x32000000, 0x34800000, 1 << 20):
                         if sum(seen(a, 1 << 20).values()) > 6: SPAN[:] = [a, 1 << 20]; print("buffer at", hex(a), flush=True); break
-                if blank > 8 and now: now = 0; [setattr(d, "to", 0.) for d in decks]
+                if blank > 8 and now: leave(now); now = 0
                 continue
             blank = 0; n = c.most_common(1)[0][0]
             jingle = now and not T[now]["loop"] and time.time() - began < min(6, len(decks[-1].a) / RATE if decks else 0)      # at this speed the game cuts its fanfares off: let them ring out
             if n == now or jingle: continue
-            deck = Deck(n)
-            with lock: [setattr(d, "to", 0.) for d in decks]; decks.append(deck)
-            now, began = n, time.time(); print(time.strftime("%H:%M:%S"), T[n]["name"], dict(c), flush=True)
+            leave(now); how = enter(n)
+            now, began = n, time.time(); print(time.strftime("%H:%M:%S"), T[n]["name"], how, dict(c), flush=True)
 
 
 if __name__ == "__main__": main()
