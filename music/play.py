@@ -55,9 +55,9 @@ def leave(n):
             d.to = 0.
 
 
-def enter(n):
+def enter(n, after=0):
     """A track begins, or goes on from where it was within the last five minutes."""
-    at, when = left.pop(n, (0, 0)); back = T[n]["loop"] and not re.search("_vs|_win", T[n]["name"]) and time.time() - when < 300      # a battle always opens with its theme
+    at, when = left.pop(n, (0, 0)); back = T[n]["loop"] and (after and not T[after]["loop"] or not re.search("_vs|_win", T[n]["name"])) and time.time() - when < 300      # a battle always opens with its theme; after a mere fanfare everything goes on
     with lock:
         d = next((d for d in decks if d.t["n"] == n), None) if back else None
         if d: d.to = 1.; return "goes on"
@@ -91,7 +91,7 @@ def main():
             blank = 0; n = c.most_common(1)[0][0]
             jingle = now and not T[now]["loop"] and time.time() - began < min(6, len(decks[-1].a) / RATE if decks else 0)      # at this speed the game cuts its fanfares off: let them ring out
             if n == now or jingle: continue
-            leave(now); how = enter(n)
+            leave(now); how = enter(n, now)
             now, began = n, time.time(); print(time.strftime("%H:%M:%S"), T[n]["name"], how, dict(c), flush=True)
 
 
