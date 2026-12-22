@@ -117,9 +117,15 @@ def _open_item(name):
 
 
 def _action(label):
+    """Touch one of the things to do with an item, and see that the page went on: the game sometimes misses the first touch."""
     r = wait(lambda s: ui.find(label, s), 3)
     if not r: return dict(outcome="action_not_offered", offered=[i["text"] for i in look() if i["screen"] == "bottom" and i["x"] > 280])
-    ui.tap(r[0]["x"], r[0]["y"]); return None
+    for _ in range(4):
+        ui.tap(r[0]["x"], r[0]["y"]); t0 = time.time()
+        while time.time() - t0 < 1.5:
+            time.sleep(.15); r = ui.find(label, look()) or None
+            if not r: return None
+    return dict(outcome="menu_did_not_answer")
 
 
 def picture():

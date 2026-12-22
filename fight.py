@@ -171,10 +171,13 @@ def move(name, target=None):
     ui.tap(*COMMAND["fight"]); t0 = asked = time.time()
     while time.time() - t0 < 8:
         s = ui.scan(UI); b = state(s)
-        if b and b["menu"] == "moves": break
+        if b and b["menu"] == "moves" and b["moves"]: break      # the page can stand there before its words do
         if b and b["menu"] == "command" and time.time() - asked > 1: ui.tap(*COMMAND["fight"]); asked = time.time()      # the menu can be drawn before it listens
     else: return dict(outcome="moves_did_not_open", battle=b)
-    f = [i for i in s if i["screen"] == "bottom" and i["text"] == name]
+    for _ in range(6):
+        f = [i for i in s if i["screen"] == "bottom" and i["text"] == name]
+        if f: break
+        time.sleep(.25); s = ui.scan(UI); b = state(s) or b
     if not f: press("B", .1); return dict(outcome="no_such_move", moves=b["moves"])
     time.sleep(.2); ui.tap(f[0]["x"] + 60, f[0]["y"]); time.sleep(.8); b = state()
     if b and b["menu"] == "moves": return dict(outcome="move_refused", asked=name, text=b["text"])

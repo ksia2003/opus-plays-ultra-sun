@@ -57,6 +57,7 @@ Every command returns a dict whose `outcome` says what actually happened.
 Field
 - `walk_to(px, py)`: walk to the floor at that point of the latest field picture (600x360). It finds its own way.
 - `go(x, z, y=None)`: walk to coordinates. Give y too when the place is on another level.
+- `where()`: the name of the place you stand in, and whether its one catch is still open. Works inside your loops.
 - Walking ends with `arrived`, `closest_reachable` (no way there; you stand at the nearest spot), `blocked`, `new_area` (you came out somewhere else; coordinates are now those of the new place, so earlier ones no longer apply), `message_opened`, `scene_started` or `battle_started` (go on with `advance()`), or `no_floor_at_pixel`.
 - Doors and exits work by walking onto the floor there. Some doors open only when you stand in front and press A: then an A mark shows above your head. The same mark shows for anything else you can examine or pick up.
 - `talk(id)`: walk up to that person and speak. Reads only the first line. If something else comes up on the way, it ends like a walk does.

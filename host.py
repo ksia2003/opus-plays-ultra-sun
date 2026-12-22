@@ -366,6 +366,12 @@ def _place():
     return g.place if g else None
 
 
+def where():
+    """The place we stand in and whether its one catch is still to be had."""
+    p = _place(); u = R.rules.places.get(str(p)) if R.rules and p else None
+    return dict(place=p, **({"catch": "open" if not u else f'used: {u["species"]} ({u["end"]})'} if R.rules else {}))
+
+
 def _forbidden(name, a):
     """Why the rules do not allow this battle command, or None."""
     if not R.rules: return None
@@ -455,7 +461,7 @@ COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, advance=advance, choose=choos
                 move=_act(fight.move), switch=_act(fight.switch), item=_act(fight.item), ball=_act(fight.ball), run=_act(fight.run),
                 use_item=use_item, teach=menu.teach, give_item=menu.give_item, swap_party=menu.swap_party, ride=menu.ride, fly=menu.fly, save_game=menu.save_game,
                 heal=heal, shop=town.shop, pc=pc, boxes=boxes, bag=bag, party=party, note_write=note_write, story=story, ask_chat=ask_chat, strategy_time=strategy_time, plan_write=plan_write)
-QUIET = dict(note_read=note_read, plan_read=plan_read, stop=stop)
+QUIET = dict(where=where, note_read=note_read, plan_read=plan_read, stop=stop)
 
 
 def _event(**k):
