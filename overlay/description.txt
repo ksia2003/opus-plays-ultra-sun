@@ -6,3 +6,4 @@ Vote in the poll here, or in Twitch chat, when it asks: https://www.twitch.tv/ks
 - "Strategy time" is when it stops to rethink the whole team.
 - The numbers at the bottom left: time played, model, thinking depth, and what the run would have cost at API prices.
 - Catch rates are raised for everything except legendaries and Ultra Beasts, so that bad luck with balls does not end a catch.
+- The tools are public and updated while the run goes on: https://github.com/ksia2003/opus-plays-ultra-sun
