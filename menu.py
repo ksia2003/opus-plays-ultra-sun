@@ -51,10 +51,14 @@ MENU = ((0x30000000, 0x30800000),)          # bag, party, summary
 OTHER = ((0x30800000, 0x33000000),)         # dex, ride list, maps, field windows
 
 
+ROTOM = []                                  # what the lower screen said when the field was last looked at
+
+
 def in_field():
     if tiles_open(): return False
     if G.CAM.read() is None and (ui.scan(MENU) or G.CAM.get() is None): return False
-    return not any(i["screen"] == "top" for i in ui.scan(OTHER))      # the Rotom Dex chats on the lower screen at any time
+    s = ui.scan(OTHER); ROTOM[:] = [i["text"].replace("\n", " ") for i in sorted(s, key=lambda i: i["y"]) if i["screen"] == "bottom" and len(i["text"]) > 1]
+    return not any(i["screen"] == "top" for i in s)      # the Rotom Dex chats on the lower screen at any time
 
 
 def close_all():

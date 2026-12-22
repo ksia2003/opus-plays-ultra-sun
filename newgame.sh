@@ -8,6 +8,8 @@ pc-run bash -s <<'P'
 A=/mnt/c/Users/player/poke3ds/ultra; D=$(find $A/azahar* -maxdepth 11 -type d -path '*title/00040000/001b5000/data')
 if [ -n "$D" ]; then mkdir -p $A/old-saves; mv "$D" $A/old-saves/$(date +%m%d-%H%M%S) && echo "old save put away"; else echo "no old save"; fi
 P
+python3 -c "import json,time; print(json.dumps(dict(at=time.time(), clock=0, model='Opus 5.6', effort='high', usd=0, thought='', now='', rest=False, down=False, busy=False, party=[], recent=[], board=None, plan=None, poll=None)))" | pc-run tee /mnt/c/Users/player/poke3ds/overlay/data/state.json >/dev/null      # nothing of the last run stays on the page
 ./up.sh 0 -App "$APP" -Volume "$VOLUME" | tail -1; sleep 3; ./deploy.sh | grep host
 timeout 20 pc-run $PS 'C:\Users\player\poke3ds\music\music.ps1' "$MUSIC" </dev/null
+[ -n "$WAIT" ] && { echo "at the title screen; begin with: ./play.sh $R $*"; exit; }      # WAIT=1: the broadcast starts first
 ./play.sh $R "$@"; echo "started $R"

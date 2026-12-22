@@ -45,6 +45,7 @@ if r["outcome"] == "talking":
 
 - `state.scene`: `field` (you can walk), `dialog` (a message window is open), `battle`, `other` (anything else: menus, cutscenes, name entry).
 - In the field a picture of the upper screen always comes along. The yellow numbers are people's ids.
+- `state.rotom`: what the Rotom Dex is saying on the lower screen, with the replies it offers. Whether you answer is up to you (`tap_text("a reply")`). It warms to those who talk to it, and now and then it hands out one-time boosts (Rotom Powers in the bag).
 - On other screens you get one picture of both screens. Battles and dialogue come as text only, so use `see()` there only when you really need a picture.
 - Coordinates are x (across), z (down the map) and y (height). One step is about 105.
 - When the conversation gets long you will be asked for a note to hand to the next one. A new conversation receives it as `note`.

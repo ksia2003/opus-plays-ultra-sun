@@ -583,6 +583,7 @@ def observe(images=()):
             q = G.project(m, f)
             if math.dist((f[0], f[2]), (p[0], p[2])) < 3000: people.append(dict(id=i, x=round(f[0]), z=round(f[2]), away=round(math.dist((f[0], f[2]), (p[0], p[2]))), on_screen=bool(q and 0 < q[0] < 400 and 0 < q[1] < 240)))
         s.update(scene="field", pos=dict(zip("xyz", p.round().tolist())), people=sorted(people, key=lambda a: a["away"])[:12], **({"money": town.money()} if town.MONEY else {}))
+        if menu.ROTOM: s["rotom"] = menu.ROTOM[:8]
         if not any(k.startswith("both") for k, _ in pics): pics.append((f"upper screen now, {IMG[0]}x{IMG[1]}, yellow numbers = people ids", _jpeg(_field_picture())))
     else:
         s.update(scene="other", texts=screen()[:40])
