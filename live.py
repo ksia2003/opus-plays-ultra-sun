@@ -67,13 +67,13 @@ def record():
 
 
 def go_live(key, i, stream):
-    """YouTube goes live by itself when the picture arrives; if it has not after a minute, it is told to."""
+    """Live as soon as the picture arrives: YouTube is told to, since a page that waits in public must not start on its own."""
     for n in range(36):
         time.sleep(5)
         try:
             x = life(broadcast(key, i))
             if x == "live": return True
-            if n >= 12 and x in ("ready", "created") and receiving(key, stream) == "active": transition(key, i, "live")
+            if n >= 1 and x in ("ready", "created") and receiving(key, stream) == "active": transition(key, i, "live")
         except FAIL as e: log("waiting:", str(e)[:200])
     log(i, "is", x, "after three minutes"); return False
 
