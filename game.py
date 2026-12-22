@@ -218,15 +218,22 @@ def actors(p=None):
 
 
 # ---------------------------------------------------------------- one object that ties it together
-PLACES = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "names.json"), encoding="utf-8"))["met"]
+_N = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "names.json"), encoding="utf-8")); PLACES, ZONES = _N["met"], _N["zones"]      # zones: the name each zone of Ultra Sun's map shows (music/places.py reads it out of the game)
 _first = {}
 for _k, _v in PLACES.items(): _first.setdefault(_v.split(" - ")[0], []).append(_v)
 _names = re.compile(b"(?:" + b"|".join(re.escape(n.encode("utf-16le")) for n in sorted(_first, key=len, reverse=True)) + b")\0\0")
 
 
+def zone_name():
+    """The name of the place we stand in, from the number of the map's zone. None where that number is not known (Sun)."""
+    if not A.ZONE: return None
+    d = rd(A.ZONE, 2); z = struct.unpack("<H", d)[0] if d else 0xFFFF
+    return PLACES.get(str(ZONES[z])) if z < len(ZONES) else None
+
+
 def banner(wide=False):
     """The name of the place, while the game shows it on arriving. The text is in memory only as long as it is on screen."""
-    if not A.BANNER: return None
+    if A.ZONE or not A.BANNER: return None
     for lo, size in ((A.BANNER,) + (((0x31000000, 0x800000),) if wide else ())):
         d = rd(lo, size) or b""; m = next((m for m in _names.finditer(d) if m.start() % 2 == 0), None)
         if m:
@@ -236,6 +243,11 @@ def banner(wide=False):
 
 
 class Game:
+    @property
+    def place(self): return zone_name() or self.seen_place
+    @place.setter
+    def place(self, name): self.seen_place = name
+
     def __init__(self): attach(); self.ground = None; self.key = None; self.foot = None; self.place = None
 
     def refresh(self):
