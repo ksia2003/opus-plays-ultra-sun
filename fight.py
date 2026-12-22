@@ -284,19 +284,22 @@ def ball(name="Poké Ball"):
     press("B", .1); return dict(outcome="not_in_bag")
 
 
-def item(name, slot):
-    """Use a bag item on party member slot during battle."""
+def item(name, slot=None):
+    """Use a bag item during battle, on party member slot when it asks for one."""
     if name.endswith("Ball"): return dict(outcome="use_ball_command_instead")
+    if slot is not None and not (isinstance(slot, int) and 1 <= slot <= len(G.party())): return dict(outcome="no_such_slot", party=[m["name"] for m in G.party()])
     b = _to_command()
     if not b or b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
     ui.tap(*COMMAND["bag"]); time.sleep(1.2)
-    for tab in (170, 212, 253, 295):
-        ui.tap(tab, A.TAB_Y); time.sleep(.5); seen = None
+    pages = []
+    for tab in (170, 212, 253, 295, 128, 191, 233, 274, 308):      # four pockets; with Rotom Powers there is one more, so the places between are tried too
+        ui.tap(tab, A.TAB_Y); time.sleep(.5); seen = None; f = []
         for _ in range(25):
             s = ui.scan(UI); rows = bag_rows([i for i in s if i["screen"] == "bottom"]); f = [i for i in rows if i["text"] == name]
             if f: break
             k = [i["text"] for i in rows]
-            if k == seen or not k: break
+            if k == seen or not k or seen is None and k in pages: break
+            if seen is None: pages.append(k)
             seen = k
             for _ in range(7): press("DOWN", .04); time.sleep(.05)
             time.sleep(.2)
@@ -315,8 +318,21 @@ def item(name, slot):
                 time.sleep(.1)
     seen = lambda: [i["text"].replace("\n", " ") for i in low()][:14]
     u = until(lambda q: [i for i in q if i["text"].startswith("Use")] or [i for i in q if i["text"].startswith("Which Pok")], lambda: ui.tap(f[0]["x"], f[0]["y"]))
-    if u and u[0]["text"].startswith("Use"): time.sleep(.3); u = until(lambda q: [i for i in q if i["text"].startswith("Which Pok")], lambda: ui.tap(u[0]["x"], u[0]["y"]))
+    if u and u[0]["text"].startswith("Use"):
+        time.sleep(.3); use = u; u = None; touched = time.time(); ui.tap(use[0]["x"], use[0]["y"]); bare, times = None, 1
+        while time.time() - touched < 4 and not u:                  # counted from the last touch: the one that works may be a late one
+            q = low(); u = [i for i in q if i["text"].startswith("Which Pok")]
+            if u: break
+            if any(NO.match(i["text"].replace("\n", " ")) for i in q): return _resolve(name)      # it says why not
+            if bag_rows(q) or any(i["text"].startswith("Use") for i in q):
+                bare = None
+                if time.time() - touched > 1.2 and times < 5: ui.tap(use[0]["x"], use[0]["y"]); touched = time.time(); times += 1
+            else:
+                bare = bare or time.time()
+                if time.time() - bare > .3 and (state() or {}).get("message") or time.time() - bare > 2.5: return _resolve(name)      # the bag closed without asking for whom and the turn goes on: it is in use
+            time.sleep(.1)
     if not u: w = seen(); _to_command(); return dict(outcome="target_not_selected", why="the item page did not lead on", screen=w)
+    if slot is None: _to_command(); return dict(outcome="needs_slot")
     who = G.party()[slot - 1]["name"]; names = [m["name"] for m in G.party()]; time.sleep(.4); last, stuck = None, 0      # the list stands in battle order, so the right one is known by its name
     for _ in range(24):
         q = low(); big = next((i for i in q if i["x"] == 40 and i["text"] in names), None)

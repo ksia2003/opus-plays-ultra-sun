@@ -74,4 +74,31 @@ new = P("A wild Abra appeared!", 10, 228, w=345); new["addr"] = 0x3037ada8; old 
 assert ear.learn([new, old]) == ["A wild Abra appeared!"] and ear.learn([new, old]) == []                               # only the new box speaks through the slow look
 log = []; [fight._note(log, m) for m in ("Aria used", "Aria used Water Gun!", "What will Aria do?", "It’s super effective!")]; assert log == ["Aria used Water Gun!", "It’s super effective!"]
 fight.rd = lambda a, n: bytes(n); ear.listen(); assert not fight.Ear.boxes                                               # a box that is gone is forgotten
+
+# items from the battle bag: one that asks for whom, one that does not, one in a pocket moved aside by the Rotom Powers, one that is refused
+fight.rd = lambda a, n: bytes(n); fight.Ear.boxes = {}; B = dict(); row = lambda t, y: P(t, 235, y, "bottom", 140)
+POCKETS = {170: ["Potion"], 253: ["Poké Ball"], 295: ["X Attack"], 128: ["Roto Boost"]}
+def page(*a):
+    clock[0] += .03
+    if B["at"] == "bag": return [row(t, 40 + 28 * k) for k, t in enumerate(POCKETS.get(B["tab"], []))]
+    if B["at"] == "info": return [low("Use", 160, 215)]
+    if B["at"] == "who": return [low("Which Pokémon do you\nwant to use this item on?", 200, 4), P("Shade", 40, 12, "bottom")]
+    if B["at"] == "no": return [low("It’s no good! It’s impossible to aim\nunless there is only one Pokémon!", 20, 20)]
+    return plates
+def touch(x, y):
+    B["taps"].append((x, y))
+    if y == fight.A.TAB_Y: B["tab"] = x
+    elif B["at"] == "command": B["at"] = "bag"
+    elif B["at"] == "bag": B["at"] = "info"
+    elif B["at"] == "info": B["n"] += 1; B["at"] = ("info" if B["n"] <= B["miss"] else {"Potion": "who", "Poké Ball": "no"}.get(POCKETS[B["tab"]][0], "used"))
+def key(b, h=0):
+    if b == "A": B["at"] = "used" if B["at"] == "who" else "command" if B["at"] == "no" else B["at"]
+    if b == "B": B["at"] = "command"
+ui.scan, ui.tap, fight.press = page, touch, key; fight._to_command = lambda t=20: dict(menu="command") if B.update(at="command") is None else None
+fight._command_up = lambda l: B["at"] == "command"; was = fight._resolve
+fight._resolve = lambda asked, *a, **k: dict(outcome="not_allowed" if B["at"] == "no" else "your_turn", asked=asked, at=B["at"])
+def use(name, slot=None, miss=0): B.clear(); B.update(at="command", tab=170, taps=[], n=0, miss=miss); r = fight.item(name, slot); return r["outcome"], r.get("asked"), r.get("at")
+assert use("Potion", 2) == ("your_turn", "Potion on Shade", "used") and use("Potion")[0] == "needs_slot" and use("Potion", 2, miss=2)[0] == "your_turn" and use("Potion", 0)[0] == use("Potion", 9)[0] == "no_such_slot" and use("X Attack", miss=4) == ("your_turn", "X Attack", "used")
+assert use("X Attack") == ("your_turn", "X Attack", "used") and use("X Attack", 1, miss=1)[2] == "used" and use("Roto Boost") == ("your_turn", "Roto Boost", "used") and use("Elixir")[0] == "not_usable_here"
+fight._resolve = was
 print("battle pages ok")

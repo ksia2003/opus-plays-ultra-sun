@@ -153,6 +153,11 @@ def enter(id):
     _afoot(); return _settled(g.enter(id))
 
 
+def roto_loto():
+    """Take what the Roto Loto gives while Rotom's eyes flash."""
+    _afoot(); return menu.roto_loto()
+
+
 def report_problem(text):
     """A word to whoever maintains these commands. Nothing waits for it and nothing about playing comes back."""
     text = str(text).strip()[:600]
@@ -255,6 +260,9 @@ def _advance(seconds, scenes):
     """Read on until something needs a decision or control is back."""
     log, last, quiet, t0 = [], None, 0, time.time()
     while time.time() - t0 < seconds:
+        if menu.rotom_face() and G.pos().any() and not G.windows():      # lit: no battle and no event. Seen first, since it is the quickest look and the usual end
+            p = G.pos(); time.sleep(.3 if log else 1.5)      # when nothing has been said yet an event may only just be starting
+            if menu.rotom_face() and not G.windows() and math.dist(G.pos(), p) < 1: _afoot(); return dict(outcome="can_walk", log=log)
         if _fight():
             r = fight._resolve(None, max(5, seconds - (time.time() - t0))); r.pop("asked", None); _note_wild(r.get("log"), r["outcome"] == "battle_over"); r["log"] = log + ([R.intro] if R.intro and R.intro not in r.get("log", []) else []) + r.get("log", []); R.intro = None
             if r["outcome"] == "your_turn": r["outcome"] = "battle"
@@ -508,7 +516,7 @@ def use_item(name, slot=None):
     return dict(outcome="refused", why=no) if no else menu.use_item(name, slot)
 
 
-COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, enter=enter, report_problem=report_problem, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
+COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, enter=enter, report_problem=report_problem, roto_loto=roto_loto, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
                 move=_act(fight.move), switch=_act(fight.switch), item=_act(fight.item), ball=_act(fight.ball), run=_act(fight.run),
                 use_item=use_item, teach=menu.teach, give_item=menu.give_item, swap_party=menu.swap_party, ride=menu.ride, fly=menu.fly, save_game=menu.save_game,
                 heal=heal, shop=town.shop, pc=pc, boxes=boxes, bag=bag, party=party, note_write=note_write, story=story, ask_chat=ask_chat, strategy_time=strategy_time, plan_write=plan_write)
@@ -675,6 +683,8 @@ def observe(images=()):
         with contextlib.suppress(Exception):
             way = [dict(id=d["id"], to=d["to"], x=round(d["at"][0]), z=round(d["at"][2]), away=round(math.dist((d["at"][0], d["at"][2]), (p[0], p[2])))) for d in G.doors()]
             if way: s["doors"] = sorted((d for d in way if d["away"] < 5000), key=lambda a: a["away"])[:12]
+        with contextlib.suppress(Exception):
+            if menu.eyes_flash(): s["rotom_eyes"] = "flashing: the Roto Loto is on offer"
         if menu.ROTOM: s["rotom"] = menu.ROTOM[:8]
         if not any(k.startswith("both") for k, _ in pics): pics.append((f"upper screen now, {IMG[0]}x{IMG[1]}, yellow numbers = people ids", _jpeg(_field_picture())))
     else:

@@ -46,6 +46,7 @@ if r["outcome"] == "talking":
 - `state.scene`: `field` (you can walk), `dialog` (a message window is open), `battle`, `other` (anything else: menus, cutscenes, name entry).
 - In the field a picture of the upper screen always comes along. The yellow numbers are people's ids.
 - `state.rotom`: what the Rotom Dex is saying on the lower screen, with the replies it offers. Whether you answer is up to you (`tap_text("a reply")`). It warms to those who talk to it, and now and then it hands out one-time boosts (Rotom Powers in the bag).
+- `state.rotom_eyes`: there only while Rotom's eyes flash. Then the Roto Loto is on offer: `roto_loto()` takes one free Rotom Power, a one-time boost kept in the bag (`bag()["rotom"]`), and says what it was.
 - On other screens you get one picture of both screens. Battles and dialogue come as text only, so use `see()` there only when you really need a picture.
 - Coordinates are x (across), z (down the map) and y (height). One step is about 105.
 - When the conversation gets long you will be asked for a note to hand to the next one. A new conversation receives it as `note`.
@@ -72,7 +73,7 @@ Dialogue
 - `story(lines=60)`: the last lines of dialogue and battle text so far. For when you forgot where you were told to go.
 
 Battle
-- `move("Move Name", target=None)`, `switch(slot)`, `item("Item Name", slot)`, `ball("Poké Ball")`, `run()`. Slots are party positions 1-6.
+- `move("Move Name", target=None)`, `switch(slot)`, `item("Item Name", slot)` (no slot for things that work without choosing one, such as X items or Rotom Powers), `ball("Poké Ball")`, `run()`. Slots are party positions 1-6.
 - Each waits for the next decision and returns every message in between: `your_turn`, `choose_next_pokemon` (one fainted; send another with `switch`), `question` (yes/no, switching or sending out the next one, learning or forgetting a move, where a catch goes when the team is full, or anything else that is yours to pick: press it with `tap_text("Yes")` and go on with `advance()`), `choose_target` (more than one could be hit: call `move("Name", target=1)` with the number from `targets`: the foes from left to right, then your own side; with two foes out you may give `target` right away), `not_allowed` (the game would not have that ball or item; it is still your turn), `battle_over` (read what follows with `advance()`).
 
 Menus and shops

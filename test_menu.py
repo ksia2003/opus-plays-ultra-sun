@@ -1,4 +1,5 @@
 """Using an item in the field, against a made-up bag: the first touch is missed, and the next page's question holds the button's own words."""
+import os; os.environ["GEN7_TITLE"] = "0x00040000001B5000"
 import boot
 boot.procs = lambda: None                    # no emulator here
 import menu, ui, game as G
@@ -47,3 +48,26 @@ import os
 if menu.POCKETS:
     for first in ("medicine", "berries"): r, st = bag_opens(first); assert r == (True, None) and st["pressed"] == ["A"], (first, r, st)
 print("bag ok")
+
+# the Roto Loto as the recording of 12-23 shows it: his words, the wheel, his words again, the item, and the map with him still talking beside it
+from PIL import Image, ImageDraw
+def screen(kind, flash=False):
+    im = Image.new("RGB", (320, 240), (220, 60, 55)); d = ImageDraw.Draw(im)
+    if kind == "talk": d.rectangle((0, 0, 320, 160), fill=(120, 215, 240)); return im
+    d.rectangle((145, 0, 175, 40), fill=(60, 45, 45)); d.rectangle((60, 20, 110, 85), fill=(190, 210, 60) if flash else menu.EYES); d.rectangle((205, 20, 255, 85), fill=(190, 210, 60) if flash else menu.EYES)
+    d.rectangle((25, 90, 295, 235), fill=(250, 250, 250) if kind == "wheel" else (40, 110, 60)); return im
+def loto(end_talk, flash=True, asks=False):
+    steps = ["talk", "talk", "wheel", "talk", "window", "ask" if asks else "talk", "map"]; st = dict(k=-1, a=0, t=0); clock[0] = 0.0; have = {}
+    now = lambda: steps[st["k"]] if st["k"] >= 0 else "map"
+    def go(*a):
+        st["t"] += 1
+        if st["k"] < len(steps) - 1: st["k"] += 1
+        if now() == "window": have["Roto Boost"] = 2
+    menu.picture = lambda: (sleep(.05), screen(now() if now() in ("talk", "wheel", "map") else "talk", flash and st["k"] < 0))[1]
+    menu.bag = lambda: dict(rotom=list(have.items())); G.windows = lambda *a: [["You obtained 2 Roto Boosts!"]] if now() == "window" else [["Really?"], ["Yes", "No"]] if now() == "ask" else []
+    ui.scan = lambda *a: [low("That’s some special Rotom Power!", 9, 199)] if now() == "talk" or now() == "map" and st["k"] > 0 and end_talk else []
+    ui.tap = go; menu.press = go; r = menu.roto_loto(); return r["outcome"], r.get("got"), clock[0] < 30, st["t"]
+if menu.A.LABELS:
+    for talk in (False, True): assert loto(talk) == ("got_power", {"Roto Boost": 2}, True, 7), loto(talk)      # no touch once the map is back
+    assert loto(True, flash=False)[0] == "eyes_do_not_flash" and loto(False, asks=True)[0] == "question"
+print("loto ok")

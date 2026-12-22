@@ -64,6 +64,42 @@ def rotom_face(im=None):
     return True if r > 130 else False if r < 100 else None
 
 
+EYES = (82, 138, 199)                        # the lower half of Rotom's eyes, the same to within a point in 738 pictures; they flash yellow-green while the Roto Loto is on offer
+
+
+def eyes_flash(im=None):
+    im = im or picture()
+    if not rotom_face(im): return False
+    a, b = (ImageStat.Stat(im.crop(box)).mean[:3] for box in ((80, 60, 100, 80), (220, 60, 240, 80))); return max(abs((x + y) / 2 - e) for x, y, e in zip(a, b, EYES)) > 16
+
+
+def roto_loto():
+    """Touch the flashing eyes, let the wheel run, read what comes, and stop when the map is back."""
+    if not eyes_flash(): time.sleep(.4)
+    if not eyes_flash(): return dict(outcome="eyes_do_not_flash")
+    had = dict(bag().get("rotom", [])); said, t0, begun, still = [], time.time(), False, 0; ui.tap(90, 68); time.sleep(.8)
+    while time.time() - t0 < 60:
+        im = picture(); wheel = min(ImageStat.Stat(im.crop((30, 180, 44, 200))).mean[:3]) > 225      # its panel is white where the map was
+        if begun and not wheel and rotom_face(im):      # the map is back, whatever he still says beside it
+            still += 1
+            if still >= 2: break
+            time.sleep(.35); continue
+        w = G.windows()
+        if len(w) > 1: return dict(outcome="question", said=said, text=w)      # not ours to answer
+        s = [] if w else [i["text"].replace("\n", " ") for i in sorted(ui.scan(OTHER), key=lambda i: i["y"]) if i["screen"] == "bottom" and len(i["text"]) > 6]
+        for x in ([" ".join(w[0]).replace("\n", " ")] if w else s):
+            if x not in said: said.append(x)
+        if w or s or wheel: begun, still = True, 0
+        if w: press("A", .1); time.sleep(.7)
+        elif s: ui.tap(160, 215); time.sleep(.9)
+        elif wheel: ui.tap(160, 170); time.sleep(1.2)      # stops the wheel
+        else:
+            if not begun and time.time() - t0 > 6: break
+            time.sleep(.35)
+    now = dict(bag().get("rotom", [])); got = {k: n - had.get(k, 0) for k, n in now.items() if n > had.get(k, 0)}
+    return dict(outcome="got_power" if got else "nothing_came", got=got, said=said, powers=now)
+
+
 def in_field():
     if tiles_open(): return False
     if G.CAM.read() is None and (ui.scan(MENU) or G.CAM.get() is None): return False
