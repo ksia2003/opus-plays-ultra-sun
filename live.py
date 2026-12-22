@@ -51,6 +51,7 @@ def send(on):
 
 def music():
     """The music player is a program of its own; it is started again if it has died."""
+    pc(PS, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\Users\\player\\poke3ds\\t\\prio.ps1", data="")      # other work on this PC once slowed the game to a quarter of its speed
     n = pc(PS, "-NoProfile", "-Command", "@(Get-CimInstance Win32_Process | ? { $_.Name -eq 'python.exe' -and $_.CommandLine -like '*music\\play.py*' }).Count", data="").strip()
     if n == "0": log("the music player was gone;", pc(PS, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\Users\\player\\poke3ds\\music\\music.ps1", "C:\\Users\\player\\poke3ds\\music\\ultra", data="").strip())
 
