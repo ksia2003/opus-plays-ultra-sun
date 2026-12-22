@@ -35,15 +35,20 @@ def main():
     if not (OUT / ".git").exists(): OUT.mkdir(exist_ok=True); g("init", "-q", "-b", "log"); g("config", "user.name", "Herta"); g("config", "user.email", "noreply@localhost"); g("remote", "add", "origin", "https://github.com/ksia2003/opus-plays-ultra-sun.git")
     while not SRC.exists(): time.sleep(1)
     mark = OUT / ".git" / f"at-{RUN}"; at = int(mark.read_text()) if mark.exists() else 0; base = f"{RUN}/"
+    M = lambda k: OUT / base / f"m/{k}.json"; H = lambda h: OUT / base / f"h/{h}.json"
     while True:
         minute = int(time.time() // 60); time.sleep(max(0, (minute + 1) * 60 - time.time()))      # the minute that just ended
-        rows, at2 = entries(at); hour = minute // 60; write(f"{base}m/{minute}.json", rows)
-        if not (OUT / base / "start.json").exists(): write(base + "start.json", dict(minute=minute))
-        if minute % 60 == 59:
-            write(f"{base}h/{hour}.json", [e for k in range(hour * 60, minute + 1) if (OUT / base / f"m/{k}.json").exists() for e in json.loads((OUT / base / f"m/{k}.json").read_text())])
-            for k in range(hour * 60 - 120, hour * 60 - 60): (OUT / base / f"m/{k}.json").unlink(missing_ok=True)      # that hour has had a file of its own for long
-        ok = push(); at = at2; mark.write_text(str(at))
-        if ok is not True: print(time.strftime("%H:%M:%S"), "push:", ok, flush=True)
+        try:
+            rows, at2 = entries(at); write(f"{base}m/{minute}.json", rows); at = at2; mark.write_text(str(at))
+            if not (OUT / base / "start.json").exists(): write(base + "start.json", dict(minute=minute))
+            have = sorted(int(p.stem) for p in (OUT / base / "m").glob("*.json")); now = (minute + 1) // 60
+            for h in {k // 60 for k in have if k // 60 < now}:                # every hour that is over gets its file, also one whose end was slept through
+                if not H(h).exists(): write(f"{base}h/{h}.json", [e for k in have if k // 60 == h for e in json.loads(M(k).read_text())])
+            for k in have:
+                if k < minute - 150 and H(k // 60).exists(): M(k).unlink()    # a minute goes only when its hour is safely filed
+            ok = push()
+        except (OSError, ValueError, subprocess.SubprocessError) as e: ok = f"{type(e).__name__}: {e}"[:200]
+        if ok is not True: print(time.strftime("%H:%M:%S"), "not sent:", ok, flush=True)
 
 
 if __name__ == "__main__": main()

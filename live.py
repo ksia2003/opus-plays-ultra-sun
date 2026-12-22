@@ -64,7 +64,7 @@ def record():
     if free >= 25 and not on: call([("StartRecord",)]); log("recording;", free, "GB free")
     if moving is None or moving.poll() is not None:
         if moving is not None and moving.returncode and (HERE / "runs/move.log").read_text().strip(): log("moving recordings failed:", (HERE / "runs/move.log").read_text()[-200:])
-        moving = subprocess.Popen(["pc-run", "bash", "-lc", f"mkdir -p '{FILES}'; flock -n /tmp/gen7-move.lock rclone --config ~/.config/rclone/drive.conf move '{FILES}' 'drive:Gen7-UltraSun-recordings' --min-age 5m --bwlimit 2M --stats-one-line"], stdin=subprocess.DEVNULL, stdout=open(HERE / "runs/move.log", "w"), stderr=subprocess.STDOUT)
+        moving = subprocess.Popen(["pc-run", "bash", "-lc", f"mkdir -p '{FILES}'; flock -n /tmp/gen7-move.lock timeout 5400 rclone --config ~/.config/rclone/drive.conf move '{FILES}' 'drive:Gen7-UltraSun-recordings' --min-age 5m --bwlimit 2M --stats-one-line"], stdin=subprocess.DEVNULL, stdout=open(HERE / "runs/move.log", "w"), stderr=subprocess.STDOUT)
 
 
 def go_live(key, i, stream):
@@ -106,21 +106,32 @@ def next_part():
 def keep(every=20):
     """A part is changed at most three times an hour, a stream that YouTube does not receive restarted at most every 15 minutes: each costs viewers half a minute."""
     deaf = turn = 0; restarted = tried = 0; last = None; log("keeping")
+
+    def part(name, f):                               # each check for itself: one that fails must not keep the others from being made
+        try: return f()
+        except FAIL as e: log(f"{name}:", type(e).__name__, str(e)[:200]); return None
+
+    def stream():
+        obs_up(); o = sending()
+        if not o["outputActive"]: log("the stream had stopped; starting it"); send(True)
+        return o
+
+    def youtube():
+        nonlocal deaf, restarted, tried
+        r = receiving(yt.token(), s["stream"]); deaf = 0 if r == "active" else deaf + 1
+        if deaf >= 3 and time.time() - restarted > 900: log("YouTube receives nothing (", r, "); starting the stream again"); send(False); send(True); restarted = time.time(); deaf = 0
+        if HOURS and time.time() - s["started"] > HOURS * 3600 and time.time() - tried > 1200: tried = time.time(); next_part()
+        return r
     while True:
         s = load(); turn += 1
         if s.get("wanted"):
-            try:
-                obs_up(); o = sending()
-                if not o["outputActive"]: log("the stream had stopped; starting it"); send(True)
-                if turn % 3: time.sleep(every); continue      # YouTube is asked once a minute: its questions are counted
-                key = yt.token(); r = receiving(key, s["stream"]); deaf = 0 if r == "active" else deaf + 1
-                if deaf >= 3 and time.time() - restarted > 900: log("YouTube receives nothing (", r, "); starting the stream again"); send(False); send(True); restarted = time.time(); deaf = 0
-                if HOURS and time.time() - s["started"] > HOURS * 3600 and time.time() - tried > 1200: tried = time.time(); next_part()
-                now = (r, o["outputActive"])
-                if now != last: log("youtube", r, "| obs sending", o["outputActive"], "| skipped frames", o["outputSkippedFrames"], "of", o["outputTotalFrames"]); last = now
-                if turn % 15 == 0 or turn == 3: record()
-                music()
-            except FAIL as e: log("could not look:", type(e).__name__, str(e)[:200]); time.sleep(3); continue
+            o = part("obs", stream)
+            if o is None: time.sleep(3); o = part("obs again", stream)
+            if turn % 3 == 0:                        # YouTube is asked once a minute: its questions are counted
+                r = part("youtube", youtube); now = (r, bool(o and o["outputActive"]))
+                if now != last: log("youtube", r, "| obs sending", now[1], "| skipped frames", o and o["outputSkippedFrames"], "of", o and o["outputTotalFrames"]); last = now
+                part("music", music)
+            if turn % 15 == 0 or turn == 3: part("recording", record)
         time.sleep(every)
 
 

@@ -99,9 +99,22 @@ def _back():
     return True
 
 
+FELL = {}                                     # ours that were seen at 0 HP in the battle: after a lost one the game heals the team before anyone looks
+
+
+def _watch_fallen(zero):
+    """At 0 for three looks running, so that a record caught half written condemns nobody."""
+    now = {str(p["key"]): p for p in party_hp() if p["hp"] == 0}
+    for k in list(zero):
+        if k not in now: del zero[k]
+    for k, p in now.items():
+        zero[k] = zero.get(k, 0) + 1
+        if zero[k] >= 3: FELL[k] = p
+
+
 def _resolve(asked, wait=120):
     """Watch until the next decision; collects every line that was shown."""
-    log, last, t0, gone, still = [], "", time.time(), 0, 0
+    log, last, t0, gone, still, zero = [], "", time.time(), 0, 0, {}
     while time.time() - t0 < wait:
         s = ui.scan(UI); b = state(s)
         if b and not b["foes"] and not b["mine"] and not b["message"] and b["menu"] is None: b = None      # the records outlive the battle
@@ -117,6 +130,7 @@ def _resolve(asked, wait=120):
                 press("A", .08)
             time.sleep(.3); continue
         gone = 0; m = b["message"]
+        if b["foes"] or b["mine"]: _watch_fallen(zero)
         if m and m != last:
             if log and m.startswith(log[-1]): log[-1] = m
             elif not m.startswith("What will"[:max(4, len(m))]): log.append(m)

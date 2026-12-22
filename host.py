@@ -351,7 +351,7 @@ def _begin():
     """The first look at a wild battle settles whether this one may be caught."""
     if not (R.rules and R.wild) or R.rules.battle: return
     m = G.mon(boot.rd(FOE, 0x1E4))
-    if m: R.rules.meet(_place(), N["species"][m["species"]], m["key"], sum(n for k, n in menu.bag()["items"] if "Ball" in k))
+    if m: R.rules.meet(_place(), N["species"][m["species"]], m["key"], sum(n for k, n in menu.bag()["items"] if "Ball" in k), m["species"])
 
 
 def _end():
@@ -435,15 +435,32 @@ def pc(store=(), take=()):
 def boxes(): return [dict(name=m["name"], species=N["species"][m["species"]], box=m["box"], moves=[N["moves"][k] for k in m["moves"]], **({"fallen": True} if R.rules and R.rules.switch(m) else {})) for m in pcbox.boxed()]
 
 
+def use_item(name, slot=None):
+    """The rules hold in the field too: nothing brings back the fallen, and nothing is spent on them."""
+    p = G.party(); no = R.rules and R.rules.item(name, p[slot - 1] if isinstance(slot, int) and 0 < slot <= len(p) else None)
+    return dict(outcome="refused", why=no) if no else menu.use_item(name, slot)
+
+
 COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
                 move=_act(fight.move), switch=_act(fight.switch), item=_act(fight.item), ball=_act(fight.ball), run=_act(fight.run),
-                use_item=menu.use_item, teach=menu.teach, give_item=menu.give_item, swap_party=menu.swap_party, ride=menu.ride, fly=menu.fly, save_game=menu.save_game,
+                use_item=use_item, teach=menu.teach, give_item=menu.give_item, swap_party=menu.swap_party, ride=menu.ride, fly=menu.fly, save_game=menu.save_game,
                 heal=heal, shop=town.shop, pc=pc, boxes=boxes, bag=bag, party=party, note_write=note_write, story=story, ask_chat=ask_chat, strategy_time=strategy_time, plan_write=plan_write)
 QUIET = dict(note_read=note_read, plan_read=plan_read, stop=stop)
 
 
 def _event(**k):
     with open(os.path.join(DATA, "events.jsonl"), "a", encoding="utf-8") as f: f.write(json.dumps(dict(t=round(time.time(), 2), **k), ensure_ascii=False, default=str) + "\n")
+
+
+def _team_now():
+    """HP as the battle has it while one is on; afterwards as the party has it, for the battle's records stay behind and may fit another Pokemon."""
+    p = [dict(m, hp=0) if str(m["key"]) in fight.FELL else m for m in (fight.party_hp() if _fight() else G.party())]; fight.FELL.clear(); return p
+
+
+def _signature(name, source):
+    """name(arguments), however the player laid the definition out. One odd definition must never cost it its sight."""
+    try: f = ast.parse(source).body[0]; return f"{f.name}({ast.unparse(f.args)})"
+    except Exception: return name
 
 
 def _said(name, a, k, r=None):
@@ -457,7 +474,7 @@ def _logged(name, f):
         t0 = time.time(); call = f"{name}({', '.join([repr(x) for x in a] + [f'{i}={v!r}' for i, v in k.items()])})"[:300]; _event(start=call); show(now=_said(name, a, k))
         try: r = f(*a, **k)
         except Stop as e: R.log.append((call, f"stopped: {str(e) or 'time_limit'}")); _event(end=call, stopped=str(e)); show(now=_said(name, a, k) if str(e) in ("strategy_time", "ask_chat") else ""); raise
-        R.log.append((call, r)); _event(end=call, result=r, seconds=round(time.time() - t0, 1)); x = _said(name, a, k, r); show(now="", recent=([x] * bool(x) + VIEW["recent"])[:12]); p = fight.party_hp(); show_party(p); _count(p, r); return r
+        R.log.append((call, r)); _event(end=call, result=r, seconds=round(time.time() - t0, 1)); x = _said(name, a, k, r); show(now="", recent=([x] * bool(x) + VIEW["recent"])[:12]); p = _team_now(); show_party(p); _count(p, r); return r
     w.__name__ = name; return w
 
 
@@ -642,8 +659,9 @@ def handle(q):
     elif os.path.exists(f): g.place = R.filed = open(f, encoding="utf-8").read()
     if op == "run" and R.ask: out["ask"] = R.ask
     if op == "observe": out["plan"] = plan_read()
-    if op == "observe": out["story"] = story(30); out["functions"] = [re.match(r"def (.*?):", s)[1] for s in _kept().values() if s.startswith("def ")]
-    if R.rules and "state" in out: out["state"]["nuzlocke"] = dict(fallen=[m["name"] for m in R.rules.dead.values()], places_used={k: f'{v["species"]} ({v["end"]})' for k, v in R.rules.places.items()}, team=R.rules.lost(G.party(), pcbox.boxed()) or "standing")
+    if op == "observe": out["story"] = story(30); out["functions"] = [_signature(k, s) for k, s in _kept().items() if s.startswith("def ")]
+    if R.rules and "state" in out and out["state"].get("scene") != "unreadable":
+        with contextlib.suppress(Exception): out["state"]["nuzlocke"] = dict(fallen=[m["name"] for m in R.rules.dead.values()], places_used={k: f'{v["species"]} ({v["end"]})' for k, v in R.rules.places.items()}, team=R.rules.lost(G.party(), pcbox.boxed()) or "standing")
     out["note"] = note_read(); DONE[q["id"]] = out
     for k in list(DONE)[:-20]: del DONE[k]
     return out

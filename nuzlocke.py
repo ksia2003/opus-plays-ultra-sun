@@ -28,7 +28,7 @@ class Rules:
         if new or party: self.save()
         return new
 
-    def meet(self, place, species, key, balls):
+    def meet(self, place, species, key, balls, number=None):
         """A wild battle began. The first Pokemon met in a place is the one that may be caught there; a species already owned does not use the place up,
         and nothing counts before the first ball is in the bag. From then on every place counts, balls left or not: coming without any is the player's own
         doing, and must not be a way to look around for free. Returns whether this one may be caught."""
@@ -37,7 +37,7 @@ class Rules:
         self.armed = self.armed or bool(balls); p = self.places.get(str(place))
         if p: self.battle["may"] = p["key"] == str(key) and p["end"] == "open"
         elif not self.armed: pass
-        elif any(o["species"] == species for o in self.owned.values()): self.battle["why"] = "already own one"
+        elif any(o["species"] in (species, number) for o in self.owned.values()): self.battle["why"] = "already own one"
         else: self.places[str(place)] = dict(species=species, key=str(key), end="open"); self.battle["may"] = True; self.save()
         return self.battle["may"]
 
@@ -63,4 +63,4 @@ class Rules:
 
     def lost(self, party, boxed):
         """None while the team stands; "whiteout" when only boxed ones are left; "over" when nobody is."""
-        return None if self.alive(party) else "whiteout" if self.alive(boxed) else "over"
+        return None if self.alive(party) or not self.dead else "whiteout" if self.alive(boxed) else "over"

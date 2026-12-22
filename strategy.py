@@ -16,7 +16,7 @@ def need(growth, n):
 
 
 def level(m):
-    g = N["dex"][m["species"]][1]; return max([1] + [n for n in range(2, 101) if need(g, n) <= m["exp"]])
+    g = N["dex"][m["species"]][2]; return max([1] + [n for n in range(2, 101) if need(g, n) <= m["exp"]])
 
 
 def line(m, **more):

@@ -202,7 +202,7 @@ def main():
         broke = broke + 1 if before and before - use["read"] > 2000 else 0
         if broke: lost += 1; print(f"cache broke: {before - use['read']} tokens written again, {me.pictures / 1e6:.1f} MB of pictures, break {lost}", flush=True)
         write(n=n, t=time.time(), kind="play", effort=me.effort, use=use, cache_lost=max(0, before - use["read"]) if before else 0, input=message, pictures=[k for k, _ in pics], reply=reply)
-        if crashed: crashed.clear(); message = dict(crash="The game crashed while you were thinking and was restarted from a backup a few minutes old at most. Your last code was not run. Look at the current state and go on."); r = pc(dict(op="observe")); continue
+        if crashed: crashed.clear(); message = dict({k: v for k, v in message.items() if k != "state"}, crash="The game crashed while you were thinking and was restarted from a backup a few minutes old at most. Your last code was not run. Look at the current state and go on."); r = pc(dict(op="observe")); continue
         if bad: message = dict(reply_error=bad); r = pc(dict(op="observe")); continue
         r = pc(dict(op="run", code=code, seconds=seconds, thought=thought, view=me.view()), seconds); message = dict(result={k: v for k, v in r["result"].items() if v} if "result" in r else dict(reason="lost", error="The connection to the game broke while this ran, so its result is unknown. Go on from the current state; the game may be back where it was a few minutes ago."))
         if r.get("ask"):
@@ -212,7 +212,8 @@ def main():
         told.write_text(json.dumps([message, r["images"]], ensure_ascii=False))
         print("   ->", json.dumps(message, ensure_ascii=False)[:1500], flush=True); write(n=n, t=time.time(), kind="result", result=r.get("result"))
         if a.backup and time.time() - saved > 180 and r["state"].get("scene") == "field":
-            slots = a.backup.split(","); k = int(slots[int(time.time() // 180) % len(slots)]); write(n=n, t=time.time(), kind="backup", slot=k, accepted=pc(dict(op="save_state", slot=k))["reply"]); me.slot = k; me.save(); saved = time.time()
+            slots = a.backup.split(","); k = int(slots[int(time.time() // 180) % len(slots)]); ok = pc(dict(op="save_state", slot=k))["reply"]; write(n=n, t=time.time(), kind="backup", slot=k, accepted=ok); saved = time.time()
+            if ok: me.slot = k; me.save()            # only a backup that was made is one to come back to
             if time.time() - inside > 1200:              # the game's own save too, now and then: the one thing that survives a change of emulator settings
                 x = pc(dict(op="game_save")).get("reply"); write(n=n, t=time.time(), kind="game_save", reply=x); inside = time.time() if x == "saved" else inside
     # a tool swap takes seconds and need not be seen
