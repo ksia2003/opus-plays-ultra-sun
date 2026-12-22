@@ -116,7 +116,7 @@ function draw() {
   put($("line"), esc(S.thought || "")); fit(); roll(); put($("tools"), tools()); trim();
   const B = S.board, P = S.plan && S.plan.until > Date.now() / 1000 ? S.plan : null; $("board").classList.toggle("on", !!(B || P));
   if (B) put($("board"), `<h1>Strategy time</h1><div class="about">${esc(B.about)}</div><div class="all">${B.team.map(m => `<div class="one${m.fallen ? " down" : ""}"><img src="img/mon/${m.dex | 0}.png">${esc(m.name)} <span style="color:var(--dim)">Lv${m.level | 0}</span></div>`).join("")}</div>`);
-  else if (P) { put($("board"), `<h1>The plan</h1><div class="plan">${esc(P.text)}</div>`); const e = $("board").querySelector(".plan"); if (e && e._t !== P.text) { e._t = P.text; for (const px of [16, 14.5, 13, 12, 11]) { e.style.fontSize = px + "px"; if (e.scrollWidth <= e.clientWidth) break; } } }
+  else if (P) { put($("board"), `<h1>The plan${P.n ? ` #${P.n | 0}` : ""}</h1><div class="plan">${esc(P.text)}</div>`); const e = $("board").querySelector(".plan"); if (e && e._t !== P.text) { e._t = P.text; for (const px of [16, 14.5, 13, 12, 11]) { e.style.fontSize = px + "px"; if (e.scrollWidth <= e.clientWidth) break; } } }
   const left = S.soon ? Math.max(0, Math.round(S.soon - Date.now() / 1000)) : 0;      // S.soon: the moment the real run begins
   put($("rules"), S.soon ? `Rehearsal. The real run starts ${left ? `in ${Math.floor(left / 60)}:${p(left % 60)}` : "any moment now"}` : "Rules: Nuzlocke · No reloads · No guides · No human input");
   const v = S.poll; $("poll").classList.toggle("on", !!v);

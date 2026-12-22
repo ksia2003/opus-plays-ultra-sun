@@ -456,7 +456,15 @@ def plan_read():
 
 
 def plan_write(text):
-    f = os.path.join(DATA, "plan.md"); open(f + ".new", "w", encoding="utf-8").write(str(text)[:4000]); os.replace(f + ".new", f); show(plan=dict(text=str(text)[:4000], until=time.time() + 45)); return dict(outcome="saved")
+    f = os.path.join(DATA, "plan.md"); open(f + ".new", "w", encoding="utf-8").write(str(text)[:4000]); os.replace(f + ".new", f); show(plan=dict(text=str(text)[:4000], n=_plan_number(), until=time.time() + 45)); return dict(outcome="saved")
+
+
+def _plan_number():
+    """The how-manieth plan of this run it is, for the page."""
+    f = os.path.join(DATA, "plans"); n = 1
+    with contextlib.suppress(OSError, ValueError): n = int(open(f).read()) + 1
+    with contextlib.suppress(OSError), open(f, "w") as o: o.write(str(n))
+    return n
 
 
 def wait(seconds): time.sleep(min(float(seconds), 30)); return dict(outcome="waited")
