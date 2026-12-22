@@ -160,7 +160,9 @@ def pick_up(id):
 
 def enter(id):
     """Go through a door (ids in state.doors)."""
-    _afoot(); return _settled(g.enter(id))
+    _afoot(); home = G.zone_number(); d = next((d for d in G.doors() if d["id"] == id), None); r = _settled(g.enter(id))
+    if d and r["outcome"] == "scene_started" and d["leads"] != home and G.zone_number() == d["leads"] and not G.windows() and not _nowhere(r): r.update(outcome="new_area", place=_place())      # a border inside one map: we are led across, and stand only a few steps from where we were
+    return r
 
 
 def roto_loto():
