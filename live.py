@@ -6,7 +6,8 @@
   live.py stop             end the broadcast
 YouTube may keep no recording of a live longer than 12 hours. One link for the whole run matters more (the owner 12-22), so there are no parts unless HOURS
 is set; the recording is made here instead (record). State: runs/live.json. Never prints keys."""
-import datetime, json, subprocess, sys, time
+import datetime, json, subprocess, sys, time, urllib.request
+import vote
 from obs import PS, call, pc
 from poll import HERE, yt
 STATE, ID = HERE / "runs/live.json", HERE / "runs/youtube-id"; SCENE, HOURS = "Gen7 Live", None; FILES, moving = "/mnt/d/Videos/Gen7", None
@@ -105,14 +106,15 @@ def next_part():
 
 def keep(every=20):
     """A part is changed at most three times an hour, a stream that YouTube does not receive restarted at most every 15 minutes: each costs viewers half a minute."""
-    deaf = turn = 0; restarted = tried = 0; last = None; log("keeping")
+    deaf = turn = stuck = mute = 0; restarted = tried = killed = gone = 0; last = frames = None; log("keeping")
 
     def part(name, f):                               # each check for itself: one that fails must not keep the others from being made
         try: return f()
         except FAIL as e: log(f"{name}:", type(e).__name__, str(e)[:200]); return None
 
     def stream():
-        obs_up(); o = sending()
+        nonlocal frames, stuck
+        obs_up(); o = sending(); stuck = stuck + 1 if o["outputActive"] and o["outputTotalFrames"] == frames else 0; frames = o["outputTotalFrames"]
         if not o["outputActive"]: log("the stream had stopped; starting it"); send(True)
         return o
 
@@ -122,15 +124,27 @@ def keep(every=20):
         if deaf >= 3 and time.time() - restarted > 900: log("YouTube receives nothing (", r, "); starting the stream again"); send(False); send(True); restarted = time.time(); deaf = 0
         if HOURS and time.time() - s["started"] > HOURS * 3600 and time.time() - tried > 1200: tried = time.time(); next_part()
         return r
+
+    def twitch():
+        """Twitch only starts together with the main stream. Its end is noted; the main stream is not broken for it unless it has been away for long."""
+        nonlocal gone, restarted
+        q = json.dumps(dict(query=f'{{user(login:"{vote.CHANNEL}"){{stream{{type}}}}}}')).encode()
+        if json.load(urllib.request.urlopen(urllib.request.Request("https://gql.twitch.tv/gql", q, {"Client-Id": "kimne78kx3ncx6brgo4mv6wki5h1ko"}), timeout=8))["data"]["user"]["stream"]: gone = 0; return
+        gone += 1
+        if gone == 3: log("Twitch has been off for three looks")
+        if gone >= 10 and time.time() - restarted > 3600: log("Twitch stays off: starting the stream again, YouTube loses half a minute"); send(False); send(True); restarted = time.time(); gone = 0
     while True:
         s = load(); turn += 1
         if s.get("wanted"):
             o = part("obs", stream)
             if o is None: time.sleep(3); o = part("obs again", stream)
+            mute = mute + 1 if o is None else 0      # no answer from OBS while the PC itself answers
+            if (mute >= 5 or stuck >= 4) and time.time() - killed > 1200 and part("pc", lambda: pc("echo", "here", data="").strip()) == "here":
+                log("OBS is there but does nothing; it is closed and started again"); part("close", lambda: pc(PS, "-NoProfile", "-Command", "Stop-Process -Name obs64 -Force", data="")); killed = time.time(); mute = stuck = 0; time.sleep(4); continue
             if turn % 3 == 0:                        # YouTube is asked once a minute: its questions are counted
                 r = part("youtube", youtube); now = (r, bool(o and o["outputActive"]))
                 if now != last: log("youtube", r, "| obs sending", now[1], "| skipped frames", o and o["outputSkippedFrames"], "of", o and o["outputTotalFrames"]); last = now
-                part("music", music)
+                part("music", music); part("twitch", twitch)
                 (HERE / "runs/pulse.json").write_text(json.dumps(dict(at=time.time(), youtube=r, sending=now[1], skipped=o and o["outputSkippedFrames"], frames=o and o["outputTotalFrames"])))
             if turn % 15 == 0 or turn == 3: part("recording", record)
         time.sleep(every)
