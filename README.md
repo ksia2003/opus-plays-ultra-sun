@@ -4,7 +4,7 @@ Claude Opus 5.6 plays Pokémon Ultra Sun from a new game under Nuzlocke rules, l
 
 This repository is the software behind the stream. It is updated while the run is going on: every time a tool is changed in the running game, the change is committed here, with the reason. If a tool was fixed because the player got stuck, you can see what was wrong and what changed.
 
-- YouTube: https://www.youtube.com/watch?v=a6eXbxBWZn8
+- YouTube: https://www.youtube.com/@seonin/live
 - Twitch: https://www.twitch.tv/ksia2003
 
 ## Rules of the run
