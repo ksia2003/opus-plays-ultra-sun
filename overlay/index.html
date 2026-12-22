@@ -26,6 +26,7 @@ body.preview { background: #54708a; }
 #clock { background: #fff; color: #1f3fbf; font: 700 33px/42px "Galmuri11"; letter-spacing: 1px; padding: 0 12px; white-space: nowrap; flex: none; }
 #clock .d { display: inline-block; width: .62em; text-align: center; }
 #clock span + span:not(.d) { margin-left: 10px; }
+#rules { position: absolute; left: 10px; top: 3px; height: 28px; z-index: 4; font: 22px/28px "Galmuri11"; color: #ff5b5b; white-space: nowrap; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000, 0 2px 0 #000; }
 #side { position: absolute; left: 960px; top: 240px; width: 320px; height: 480px; background: var(--bg); padding: 6px 0 0 6px; display: flex; flex-direction: column; gap: 6px; }
 #think { min-height: 132px; max-height: 312px; flex: none; padding: 10px 12px; background: var(--panel); overflow: hidden; }
 #think img { float: left; width: 66px; height: 72px; margin: -4px 8px 0 -6px; object-fit: contain; }
@@ -43,7 +44,7 @@ body.preview { background: #54708a; }
 #poll .o { position: relative; margin-top: 6px; padding: 3px 8px; background: #dfe5f7; font-size: 15px; display: flex; justify-content: space-between; }
 #poll .o i { position: absolute; left: 0; top: 0; bottom: 0; background: #a9b9ee; } #poll .o b { position: relative; }
 #poll .t { margin-top: 7px; font: 13px/1 "Galmuri9"; color: #5a6aa8; }
-#board { position: absolute; left: 0; top: 0; width: 960px; height: 576px; background: rgba(24, 28, 36, .94); padding: 26px 34px; display: none; z-index: 2; overflow: hidden; }
+#board { position: absolute; left: 0; top: 0; width: 960px; height: 576px; background: rgba(24, 28, 36, .94); padding: 44px 34px 20px; display: none; z-index: 2; overflow: hidden; }
 #board.on { display: block; }
 #board h1 { margin: 0 0 4px; font: 700 34px/1.2 "Galmuri11"; color: #7fd8ff; } #board .about { font: 17px/1.4 "Galmuri9"; color: var(--dim); margin-bottom: 18px; }
 #board .all { display: flex; flex-wrap: wrap; gap: 8px; } #board .one { width: 143px; height: 128px; background: var(--panel); text-align: center; font: 700 14px/1.2 "Galmuri11"; }
@@ -53,6 +54,7 @@ body.preview { background: #54708a; }
 #rest.on { display: flex; }
 </style></head>
 <body>
+<div id="rules"></div>
 <div id="board"></div>
 <div id="poll"></div>
 <div id="rest"><img src="img/pet/waiting/00.png" width="132" height="144" alt="">Back in a moment</div>
@@ -115,6 +117,8 @@ function draw() {
   const B = S.board, P = S.plan && S.plan.until > Date.now() / 1000 ? S.plan : null; $("board").classList.toggle("on", !!(B || P));
   if (B) put($("board"), `<h1>Strategy time</h1><div class="about">${esc(B.about)}</div><div class="all">${B.team.map(m => `<div class="one${m.fallen ? " down" : ""}"><img src="img/mon/${m.dex | 0}.png">${esc(m.name)} <span style="color:var(--dim)">Lv${m.level | 0}</span></div>`).join("")}</div>`);
   else if (P) { put($("board"), `<h1>The plan</h1><div class="plan">${esc(P.text)}</div>`); const e = $("board").querySelector(".plan"); if (e && e._t !== P.text) { e._t = P.text; for (const px of [16, 14.5, 13, 12, 11]) { e.style.fontSize = px + "px"; if (e.scrollWidth <= e.clientWidth) break; } } }
+  const left = S.soon ? Math.max(0, Math.round(S.soon - Date.now() / 1000)) : 0;      // S.soon: the moment the real run begins
+  put($("rules"), S.soon ? `Rehearsal. The real run starts ${left ? `in ${Math.floor(left / 60)}:${p(left % 60)}` : "any moment now"}` : "Rules: Nuzlocke · No reloads · No guides · No human input");
   const v = S.poll; $("poll").classList.toggle("on", !!v);
   if (v) { const all = Math.max(1, v.counts.reduce((a, b) => a + b, 0)); put($("poll"), esc(v.question) + v.options.map((o, i) => `<div class="o"><i style="width:${100 * v.counts[i] / all}%"></i><b>${i + 1}. ${esc(o)}</b><b>${v.counts[i]}</b></div>`).join("") + `<div class="t">YouTube: tap the poll · Twitch: type the number · ${v.left}s</div>`); } $("rest").classList.toggle("on", !!(S.rest || S.down));
   const n = Math.floor(Date.now() / 150) % 6; const f = `img/pet/${S.busy ? "idle" : "review"}/${p(n)}.png`; if (!$("pet").src.endsWith(f)) $("pet").src = f;

@@ -41,7 +41,7 @@ def main():
         if not (OUT / base / "start.json").exists(): write(base + "start.json", dict(minute=minute))
         if minute % 60 == 59:
             write(f"{base}h/{hour}.json", [e for k in range(hour * 60, minute + 1) if (OUT / base / f"m/{k}.json").exists() for e in json.loads((OUT / base / f"m/{k}.json").read_text())])
-            for k in range(hour * 60 - 60, hour * 60): (OUT / base / f"m/{k}.json").unlink(missing_ok=True)      # that hour has a file of its own by now
+            for k in range(hour * 60 - 120, hour * 60 - 60): (OUT / base / f"m/{k}.json").unlink(missing_ok=True)      # that hour has had a file of its own for long
         ok = push(); at = at2; mark.write_text(str(at))
         if ok is not True: print(time.strftime("%H:%M:%S"), "push:", ok, flush=True)
 
