@@ -141,6 +141,17 @@ def pick_up(id):
     a = advance(40); return dict(outcome="picked_up" if any(re.search(r"found|obtained|put the", t) for t in a.get("log", [])) else a["outcome"], said=a.get("log", []), **({} if a["outcome"] == "can_walk" else {"then": a["outcome"]}))
 
 
+def enter(id):
+    """Go through a door (ids in state.doors)."""
+    _afoot(); return _settled(g.enter(id))
+
+
+def report_problem(text):
+    """A word to whoever maintains these commands. Nothing waits for it and nothing about playing comes back."""
+    text = str(text).strip()[:600]
+    return dict(outcome="reported", note="Someone looks at the commands within minutes. Go on playing; you will be told under commands_changed if one of them has changed.") if len(text) > 9 else dict(outcome="say_what_is_wrong")
+
+
 def _free():
     """Do we really have control? Only a nudge tells: between the parts of an event the field looks just like this."""
     def push(x, y): a = G.pos(); boot.inp(cp=(x * 0x9A, y * 0x9A)); time.sleep(.14); boot.inp(); time.sleep(.12); return G.pos() - a
@@ -476,7 +487,7 @@ def use_item(name, slot=None):
     return dict(outcome="refused", why=no) if no else menu.use_item(name, slot)
 
 
-COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
+COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, enter=enter, report_problem=report_problem, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
                 move=_act(fight.move), switch=_act(fight.switch), item=_act(fight.item), ball=_act(fight.ball), run=_act(fight.run),
                 use_item=use_item, teach=menu.teach, give_item=menu.give_item, swap_party=menu.swap_party, ride=menu.ride, fly=menu.fly, save_game=menu.save_game,
                 heal=heal, shop=town.shop, pc=pc, boxes=boxes, bag=bag, party=party, note_write=note_write, story=story, ask_chat=ask_chat, strategy_time=strategy_time, plan_write=plan_write)
@@ -613,11 +624,12 @@ def execute(code, seconds):
     finally: R.deadline = None; timer.cancel()
     if reason != "game_silent": boot.inp()
     with contextlib.suppress(SyntaxError, OSError): _keep(code)
+    told = [c for c, r in R.log if c.startswith("report_problem(") and isinstance(r, dict) and r.get("outcome") == "reported"]      # kept apart: a long turn loses commands from its middle
     done = [f"{c} -> {json.dumps(r, ensure_ascii=False, default=str)}" for c, r in R.log]; size = sum(map(len, done)); cut = 0
     while size > MOST and len(done) > 2: size -= len(done.pop(len(done) // 2)); cut += 1
     if cut: done.insert(len(done) // 2, f"({cut} commands left out here)")
     said = out.getvalue()
-    return dict(reason=reason, seconds=round(time.time() - t0, 1), commands=done, printed=said if len(said) < 6000 else said[:3000] + "\n(...)\n" + said[-3000:], error=error)
+    return dict(reason=reason, seconds=round(time.time() - t0, 1), **({"reports": told} if told else {}), commands=done, printed=said if len(said) < 6000 else said[:3000] + "\n(...)\n" + said[-3000:], error=error)
 
 
 def observe(images=()):
@@ -638,6 +650,9 @@ def observe(images=()):
         with contextlib.suppress(Exception):                # what lies in sight, no more than the picture shows
             seen = [dict(id=i, x=round(f[0]), z=round(f[2]), away=round(math.dist((f[0], f[2]), (p[0], p[2])))) for i, f in G.items(p) if (q := G.project(m, f)) and 0 < q[0] < 400 and 0 < q[1] < 240 and q[2] < 4000]
             if seen: s["items"] = sorted(seen, key=lambda a: a["away"])
+        with contextlib.suppress(Exception):
+            way = [dict(id=d["id"], to=d["to"], x=round(d["at"][0]), z=round(d["at"][2]), away=round(math.dist((d["at"][0], d["at"][2]), (p[0], p[2])))) for d in G.doors()]
+            if way: s["doors"] = sorted((d for d in way if d["away"] < 5000), key=lambda a: a["away"])[:12]
         if menu.ROTOM: s["rotom"] = menu.ROTOM[:8]
         if not any(k.startswith("both") for k, _ in pics): pics.append((f"upper screen now, {IMG[0]}x{IMG[1]}, yellow numbers = people ids", _jpeg(_field_picture())))
     else:

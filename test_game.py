@@ -18,4 +18,31 @@ def thing(n, x, z, there=1, model=G.BALL, rec=True):
     if rec: put(r + 4, "3f", x, 0, z); put(r + 0x30, "I", model)
 thing(0, 100, 200, model=0x65); thing(1, 300, 400, rec=False); thing(2, 500, 600, there=0); thing(3, 700, 800)
 assert G.items() == [(3, (700.0, 0.0, 800.0))], G.items()      # not a door, one that cannot be read, or one already taken; the id counts them all
+A.DOORS = 0x300008B4; put(A.ZONE, "H", 62); p = 0x31A89F64; put(A.DOORS, "I", p)
+def doors(*parts):
+    """One part for each zone drawn together, the way the game keeps them: a count, the doors, and boxes behind them."""
+    at = 8 + 4 * len(parts); ends = [at]
+    for q in parts:
+        put(p + at, "I", len(q))
+        for k, (own, a, stand, to, kind) in enumerate(q): put(p + at + 4 + 0x58 * k, "I3f4f3I2I2HI3f", 3, *a, 0, 0, 0, 1, 0, 0, 0, 0, 0, own, to, kind, *stand)
+        at += 4 + 0x58 * len(q) + 0x1C * len(q); ends.append(at)
+    put(p, "2H", 0x4D45, len(parts)); put(p + 4, f"{len(ends)}I", *ends)
+exit_, front = (62, (3823, 2, 3292), (3823, 2, 3142), 0, 8), (62, (3750, 45, 1519), (3750, 45, 1594), 55, 1)
+doors([exit_, front]); d = G.doors(); assert [(x["id"], x["press"], x["at"][0], x["stand"][2]) for x in d] == [(0, False, 3823.0, 3142.0), (1, True, 3750.0, 1594.0)] and "Trainers" in d[1]["to"], d
+doors([(12, (1, 2, 3), (4, 5, 6), 0, 1)], [], [exit_]); d = G.doors(); assert [x["id"] for x in d] == [0, 1] and d[1]["at"][0] == 3823, d      # out of doors
+put(A.DOORS, "I", 0); put(A.DOORS + 0x100, "I", p); assert len(G.doors()) == 2 and G._door_at[0] == A.DOORS + 0x100                      # the list has moved a little
+put(A.ZONE, "H", 7); assert G.doors() == []                                                         # the list of another map
+
+# through a door: what is up when we get there decides, and A is pressed only at a door that wants it
+put(A.ZONE, "H", 62); doors([exit_, front]); G._door_at[0] = None; put(A.DOORS, "I", p); clock = [0.0]; W = dict()
+G.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + max(x, .01)))))
+G.windows = lambda *a: W["win"]; G.pos = lambda: G.np.array(W["pos"], float); G.CAM.read = lambda: None if W["cam"] == 0 else 1; G.CAM.get = lambda *a: 1 if W["cam"] else None
+def press(b, h=0): W["a"] += 1; W["pos"] = (2900, 6, 2700) if W["opens"] and W["a"] >= W["opens"] else W["pos"]
+G.press = press; g = G.Game.__new__(G.Game); g.foot = None
+def go(x, z, y=None): W["pos"] = (x, y, z); return dict(outcome="arrived", left=5, legs=1)
+def follow(pts, tmax=0): W["win"] = [["Hey!"]] if W["talk"] else []; W["pos"] = W["walks"] or W["pos"]; return "arrived"
+g.go, g.follow = go, follow
+def enter(i, **k): W.clear(); W.update(win=[], pos=(3800, 4, 1900), cam=1, a=0, opens=0, talk=False, walks=None); W.update(k); return g.enter(i)["outcome"], W["a"]
+assert enter(1, opens=1) == ("new_area", 1) and enter(1, opens=3) == ("new_area", 3) and enter(1) == ("door_did_not_open", 3)
+assert enter(1, talk=True) == ("message_opened", 0) and enter(0, walks=(24398, -996, 20784)) == ("new_area", 0) and enter(0) == ("door_did_not_open", 0) and enter(9)[0] == "no_such_door"
 print("map ok")

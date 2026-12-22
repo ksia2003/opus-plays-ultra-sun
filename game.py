@@ -236,6 +236,50 @@ def items(p=None):
     return out
 
 
+def zone_number():
+    d = rd(A.ZONE, 2) if A.ZONE else None; return struct.unpack("<H", d)[0] if d else None
+
+
+_door_at, _door_miss = [None], [None, 0]
+
+
+def _door_list(at, zone):
+    """The doors in the list this pointer leads to, or None when it is no such list or belongs to a map without this zone."""
+    p = struct.unpack("<I", rd(at, 4) or bytes(4))[0]
+    if not 0x31000000 <= p < 0x34800000 or p % 4: return None
+    magic, n = struct.unpack("<2H", rd(p, 4) or bytes(4))
+    if magic != 0x4D45 or not 0 < n <= 16: return None                  # one part for each zone that is drawn together: "EM", how many, where each begins, where the last ends
+    o = struct.unpack(f"<{n + 1}I", rd(p + 4, 4 * n + 4) or bytes(4 * n + 4))
+    if o[0] != 8 + 4 * n or list(o) != sorted(o) or o[-1] > 0x8000: return None
+    d = rd(p, o[-1]) or b""; out, own = [], set()
+    for a, b in zip(o, o[1:]):
+        m = struct.unpack_from("<I", d, a)[0] if b - a >= 4 and len(d) >= b else 0
+        if m > 60 or a + 4 + 0x58 * m > b: own.clear(); break
+        for k in range(m):
+            r = struct.unpack_from("<I3f4f3I2I2HI3f", d, a + 4 + 0x58 * k)
+            if not all(map(math.isfinite, r[1:4] + r[16:19])) or max(map(abs, r[1:4] + r[16:19])) > 1e6: continue
+            own.add(r[13]); out.append(dict(id=len(out), to=PLACES.get(str(ZONES[r[14]])) if r[14] < len(ZONES) else None, at=r[1:4], stand=r[16:19], press=r[15] == 1, leads=r[14]))
+    return out if zone in own else None
+
+
+def doors():
+    """The ways out of this map, from its own list: dict id, to (the place it leads to), at (the door), stand (the floor before it), press (opened with A;
+    the others work by walking in). Empty where the list cannot be found or belongs to another map."""
+    if not A.DOORS or not A.ZONE: return []
+    zone = zone_number(); near = A.DOORS & ~0xFFFF
+    if zone is None: return []
+    out = _door_list(_door_at[0] or A.DOORS, zone)
+    if out is None and (_door_miss[0] != zone or time.time() - _door_miss[1] > 60):      # not where it stood last: looked for close by, once a minute at most
+        _door_miss[:] = zone, time.time(); t = rd(near, 0x4000) or b""; tries = 0
+        for i in range(0, len(t) - 3, 4):
+            p = struct.unpack_from("<I", t, i)[0]
+            if not 0x31000000 <= p < 0x34800000 or p % 4: continue
+            tries += 1; out = _door_list(near + i, zone)
+            if out is not None: _door_at[0] = near + i; break
+            if tries >= 60: break
+    return out or []
+
+
 # ---------------------------------------------------------------- one object that ties it together
 _N = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "names.json"), encoding="utf-8")); PLACES, ZONES = _N["met"], _N["zones"]      # zones: the name each zone of Ultra Sun's map shows (music/places.py reads it out of the game)
 _first = {}
@@ -358,6 +402,35 @@ class Game:
                 if windows(): return dict(outcome="talking")
                 time.sleep(.15)
         return dict(outcome="not_picked_up", left=round(d), pos=pos().round().tolist())
+
+    def enter(self, i):
+        """Through a door of doors(): stand before it, face it, walk in or press A."""
+        d = next((d for d in doors() if d["id"] == i), None)
+        if d is None: return dict(outcome="no_such_door")
+        (x, y, z), (sx, sy, sz) = d["at"], d["stand"]; n = math.hypot(x - sx, z - sz) or 1; side = ((z - sz) / n, -(x - sx) / n); home = zone_number()
+
+        def now(old):
+            """None while we simply stand before the door."""
+            if windows(): return "message_opened"
+            q = pos()
+            if not q.any(): return "scene_started"               # black: another map, or a battle
+            if np.linalg.norm(q - old) > 600 or d["leads"] != home and zone_number() == d["leads"]: return "new_area"
+            return "scene_started" if CAM.read() is None and CAM.get() is None else None
+        for off in (0, 45, -45):                      # a slanted front lets us slide off to one side: try from the middle, then from either side of it
+            r = self.go(sx + off * side[0], sz + off * side[1], sy)
+            if r["outcome"] in EVENT or r["outcome"] == "no_floor_here": return r
+            if r["left"] > 250: return dict(r, outcome="closest_reachable" if r["outcome"] == "arrived" else r["outcome"])
+            p = pos(); w = self.follow([p, (x, p[1], z)], 1.2) if p.any() else None
+            if w in EVENT: return dict(outcome=w)
+            old = p if p.any() else self.foot; w = now(old)
+            if w: return dict(outcome=w)
+            if d["press"]: press("A", .1)
+            t0 = time.time()
+            while time.time() - t0 < 2.5:
+                w = now(old)
+                if w: return dict(outcome=w)
+                time.sleep(.15)
+        return dict(outcome="door_did_not_open", pos=pos().round().tolist())
 
     def dialog(self):
         w = windows(); return w[0] if w else []

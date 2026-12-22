@@ -59,7 +59,8 @@ Field
 - `go(x, z, y=None)`: walk to coordinates. Give y too when the place is on another level.
 - `where()`: the name of the place you stand in, and whether its one catch is still open. Works inside your loops.
 - Walking ends with `arrived`, `closest_reachable` (no way there; you stand at the nearest spot), `blocked`, `new_area` (you came out somewhere else; coordinates are now those of the new place, so earlier ones no longer apply), `message_opened`, `scene_started` or `battle_started` (go on with `advance()`), or `no_floor_at_pixel`.
-- Doors and exits work by walking onto the floor there. Some doors open only when you stand in front and press A: then an A mark shows above your head. The same mark shows for anything else you can examine or pick up.
+- `enter(id)`: go through a door or exit. `state.doors` lists those of the map you are on, with the place each leads to. It walks up, opens it and goes in: `new_area` when you are through, `door_did_not_open` when it stays shut.
+- Other doors and exits work by walking onto the floor there, or by standing in front and pressing A: then an A mark shows above your head. The same mark shows for anything else you can examine.
 - `talk(id)`: walk up to that person and speak. Reads only the first line. If something else comes up on the way, it ends like a walk does.
 - `pick_up(id)`: fetch an item lying on the ground. `state.items` lists the ones in sight.
 - `area_map(reach=3500)`: attach a plan of the ground around you to the next input, including what is off screen. Black lines are walls, smaller z is up. Tall grass is not marked: look for it in the field picture, and pace well inside it rather than along its edge. In one place, one map is enough to plan several walks.
@@ -89,4 +90,5 @@ Pressing things yourself (for screens the commands above do not cover)
 
 Other
 - `ask_chat("question", ["option", "option"], seconds=45)`: put a vote (2-4 options you write) to the people watching. Good for things with no right answer, such as which Pokémon to raise or which of your nickname ideas to use; not for how to win or where to go. The code ends there, and the next input brings the counts as `chat_vote`, or `no_votes` / `nobody_watching` (then simply decide). The decision stays yours. Use it now and then, not for everything.
+- `report_problem("what you did, what happened, what you expected")`: tell the maintainer of these commands when a command itself seems broken, or when the same step has failed three times although it should work. It does not wait and gives no advice about the game; go on some other way meanwhile.
 - `wait(seconds)`, `stop()`, `note_read()`, `note_write("text")` (replaces the whole note; it survives into later conversations).

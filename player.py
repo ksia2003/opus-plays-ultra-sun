@@ -208,7 +208,7 @@ def main():
         if (message.get("state") or {}).get("nuzlocke", {}).get("team") == "over":      # it has heard that nobody is left, and has said its last words
             pc(dict(op="view", view=dict(me.view(), thought=thought or reply[:400], busy=False, now=""))); print("THE RUN IS OVER: nobody is left", flush=True); write(n=n, t=time.time(), kind="over"); me.save(); me.close(); return
         if bad: message = dict(reply_error=bad); r = pc(dict(op="observe")); continue
-        r = pc(dict(op="run", code=code, seconds=seconds, thought=thought, view=me.view()), seconds); message = dict(result={k: v for k, v in r["result"].items() if v} if "result" in r else dict(reason="lost", error="The connection to the game broke while this ran, so its result is unknown. Go on from the current state; the game may be back where it was a few minutes ago."))
+        r = pc(dict(op="run", code=code, seconds=seconds, thought=thought, view=me.view()), seconds); message = dict(result={k: v for k, v in r["result"].items() if v and k != "reports"} if "result" in r else dict(reason="lost", error="The connection to the game broke while this ran, so its result is unknown. Go on from the current state; the game may be back where it was a few minutes ago."))
         if r.get("ask"):
             q = r["ask"]; v = poll.ask(q["question"], q["options"], q["seconds"], lambda **k: pc(dict(op="view", view=k)))
             message["chat_vote"] = dict(question=q["question"], votes=v) if v and any(v.values()) else dict(question=q["question"], outcome="no_votes" if v else "nobody_watching"); write(n=n, t=time.time(), kind="vote", question=q, votes=v)
