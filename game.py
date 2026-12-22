@@ -350,7 +350,7 @@ class Game:
         if r["outcome"] in ("message_opened", "scene_started", "new_area"): return dict(outcome=r["outcome"])
         for _ in range(3):
             p = pos(); d = math.hypot(f[0]-p[0], f[2]-p[2])
-            if d > 400: return dict(outcome=r["outcome"], left=round(d), pos=p.round().tolist())
+            if d > 400 or d > 130 and r["outcome"] == "closest_reachable": return dict(outcome="closest_reachable" if r["outcome"] == "arrived" else r["outcome"], left=round(d), pos=p.round().tolist())
             w = self.follow([p, f], .7) if d > 5 else None
             if w in EVENT: return dict(outcome=w)
             press("A", .1); t0 = time.time()

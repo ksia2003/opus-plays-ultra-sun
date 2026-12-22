@@ -4,6 +4,7 @@ boot.procs = lambda: None                    # no emulator here
 import menu, ui, game as G
 clock = [0.0]; sleep = lambda x: clock.__setitem__(0, clock[0] + x)
 menu.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(sleep)))
+REAL_OPEN = menu._open_item
 low = lambda t, x, y: dict(text=t, x=x, y=y, screen="bottom", w=100, h=20, name="", root=0, addr=0)
 def run(misses, deaf):
     st = dict(page="menu", hp=22, taps=[], a=0); clock[0] = 0.0
@@ -29,4 +30,20 @@ def run(misses, deaf):
 for misses in (0, 1, 2):
     for deaf in (0, 1, 2):
         r, st = run(misses, deaf); assert r["outcome"] == "used" and all(t == (295, 139) for t in st["taps"]) and len(st["taps"]) == misses + 1, (misses, deaf, r, st)
+
+def bag_opens(first):
+    """The bag comes up on one pocket; the item lies in another. An empty pocket shows no SORT."""
+    st = dict(tab=None, pressed=[]); clock[0] = 0.0; top = lambda t, x, y, w=100: dict(low(t, x, y), screen="top", w=w)
+    menu.bag = lambda: dict(medicine=[("Potion", 5), ("Antidote", 1)], berries=[])
+    def look():
+        sleep(.02)
+        if st["tab"] is None: return []
+        if st["tab"] == "berries": return [top("Berries", 200, 14), top("MONEY", 6, 202), low("Empty", 230, 120)]
+        return [top("Medicine", 200, 14), top("SORT", 180, 228), top("MONEY", 6, 202), top("Potion", 200, 42, 240), low("Potion", 237, 18)]
+    menu.look = ui.scan = look; menu.tiles_open = lambda: True; menu._tile = lambda n: st.update(tab=first); menu.close_all = lambda: st.update(tab=None)
+    ui.tap = lambda x, y: st.update(tab="medicine" if x == menu.POCKETS["medicine"][2] else st["tab"]); menu.press = lambda b, h=0: st["pressed"].append(b)
+    return REAL_OPEN("Potion"), st
+import os
+if menu.POCKETS:
+    for first in ("medicine", "berries"): r, st = bag_opens(first); assert r == (True, None) and st["pressed"] == ["A"], (first, r, st)
 print("bag ok")

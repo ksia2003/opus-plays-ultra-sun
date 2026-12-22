@@ -97,10 +97,13 @@ def open_tile(name, ready):
     return None
 
 
+def _bag_up(s): return [i for i in s if i["screen"] == "top" and (i["text"] in ("SORT", "MONEY") or i["y"] < 25 and i["text"] in TITLES.values())]      # it opens on the pocket used last; an empty one offers no sorting
+
+
 def _open_item(name):
     b = bag(); pocket = next((k for k, v in b.items() if any(n == name for n, _ in v)), None)
     if not pocket: return None, dict(outcome="not_in_bag")
-    if not open_tile("bag", lambda s: ui.find("SORT", s, "top")): return None, dict(outcome="bag_did_not_open")
+    if not open_tile("bag", _bag_up): return None, dict(outcome="bag_did_not_open")
     ui.tap(POCKETS[pocket][2], A.TAB_Y)
     if not wait(lambda s: TITLES[pocket] in texts(s, "top") or any(b[pocket][0][0] == t for t in texts(s, "bottom")), 3): return None, dict(outcome="pocket_did_not_open", pocket=pocket)
     order = [n for n, _ in b[pocket]]; time.sleep(.3)

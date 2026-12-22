@@ -16,6 +16,7 @@ MODEL = "claude-opus-5-6"
 CONTEXT, PICTURES = 150_000, 20e6     # hand over at whichever comes first: tokens, or bytes of pictures. Measured 12-22 on CLI 2.1.354: 24 MB of
                                       # base64 pictures in a session is fine, at 30 MB the CLI drops early ones and the whole cache is written again
 PRICE = dict(input=4, output=20, read=.2, w5=5, w1=8)      # dollars a million tokens; reproduces the CLI's own bill of 12-22 to the last digit
+DEPTH = ["low", "medium", "high", "xhigh", "max"]
 CODE = re.compile(r"^```python[ \t]*\n(.*?)^```[ \t]*$", re.S | re.M)
 
 
@@ -194,7 +195,7 @@ def main():
             message = dict(**({"note": r["note"]} if r["note"] else {}), **({"story_so_far": tale} if tale else {}), **({"plan": seen["plan"]} if seen["plan"] else {}), **({"functions_you_defined_earlier": seen["functions"]} if seen["functions"] else {}), **message)
         message["state"] = r["state"]; pics = r["images"]; notice = F / "notice"      # what changed about the commands since the last turn, never how to play
         if notice.exists(): message["commands_changed"] = notice.read_text(encoding="utf-8").strip()
-        deep = r["state"].get("scene") == "battle" and not r["state"].get("wild"); want = me.effort; me.think(wish or (a.battle_effort if deep else a.effort))
+        deep = r["state"].get("scene") == "battle" and not r["state"].get("wild"); want = me.effort; me.think(max(wish or a.effort, a.battle_effort if deep else a.effort, key=DEPTH.index))      # a wish makes it deeper, never shallower than the moment calls for
         if want != me.effort: pc(dict(op="view", view=me.view()))
         before = me.context - me.said if me.started else 0
         reply, use = ask(json.dumps(message, ensure_ascii=False), pics); n += 1; told.unlink(missing_ok=True); "commands_changed" in message and notice.unlink(missing_ok=True)

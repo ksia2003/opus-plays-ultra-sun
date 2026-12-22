@@ -452,7 +452,7 @@ def ask_chat(question, options, seconds=45):
 
 def stop(reason="stopped"): raise Stop("stopped")
 def bag(): return {k: dict(v) for k, v in menu.bag().items() if v}
-def party(): return _names(G.party())
+def party(): return _names(fight.party_hp() if _fight() else G.party())      # the party's own record keeps the HP from before the battle until it is over
 def heal():
     no = R.rules and R.rules.heal(G.party())
     return dict(outcome="refused", why=no) if no else town.heal(g)
