@@ -10,6 +10,7 @@ systemctl --user is-active -q gen7-$R && { find runs/$R -maxdepth 1 -name stop -
 works() {      # the host answers with a scene it can read, and the player finishes a turn
   ./deploy.sh | grep -q ready || return 1
   timeout 70 python3 -c "import sys; from player import host; r=host(dict(op='observe',run='$R'),40,tries=1); sys.exit(r['state'].get('scene') in (None,'unreadable'))" || return 1
+  [ -n "$NOTICE" ] && echo "$NOTICE" > runs/$R/notice      # a word to the player about commands that work differently now
   n=$(grep -c '^   ->' runs/$R.out); ./play.sh $R "$@"
   for i in $(seq 480); do sleep 2; [ $(grep -c '^   ->' runs/$R.out) -gt $n ] && return 0; [ $(systemctl --user show gen7-$R -p NRestarts --value) -gt 1 ] && break; done
   systemctl --user stop gen7-$R; return 1

@@ -192,11 +192,12 @@ def main():
         if not me.started:
             seen = pc(dict(op="observe")); tale = seen["story"]
             message = dict(**({"note": r["note"]} if r["note"] else {}), **({"story_so_far": tale} if tale else {}), **({"plan": seen["plan"]} if seen["plan"] else {}), **({"functions_you_defined_earlier": seen["functions"]} if seen["functions"] else {}), **message)
-        message["state"] = r["state"]; pics = r["images"]
+        message["state"] = r["state"]; pics = r["images"]; notice = F / "notice"      # what changed about the commands since the last turn, never how to play
+        if notice.exists(): message["commands_changed"] = notice.read_text(encoding="utf-8").strip()
         deep = r["state"].get("scene") == "battle" and not r["state"].get("wild"); want = me.effort; me.think(wish or (a.battle_effort if deep else a.effort))
         if want != me.effort: pc(dict(op="view", view=me.view()))
         before = me.context - me.said if me.started else 0
-        reply, use = ask(json.dumps(message, ensure_ascii=False), pics); n += 1; told.unlink(missing_ok=True)
+        reply, use = ask(json.dumps(message, ensure_ascii=False), pics); n += 1; told.unlink(missing_ok=True); "commands_changed" in message and notice.unlink(missing_ok=True)
         thought, code, seconds, bad = parse(reply); w = re.search(r"^# think:[ \t]*(high|xhigh|max)\b", code or "", re.M); wish = w and w[1]
         print(f"\n#{n} {me.effort} {use['seconds']}s ctx {me.context} ${use['usd']} | {thought}\n{code}", flush=True)
         broke = broke + 1 if before and before - use["read"] > 2000 else 0

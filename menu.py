@@ -118,13 +118,15 @@ def _open_item(name):
 
 def _action(label):
     """Touch one of the things to do with an item, and see that the page went on: the game sometimes misses the first touch."""
-    r = wait(lambda s: ui.find(label, s), 3)
+    on = lambda s: [i for i in s if i["screen"] == "bottom" and i["x"] > 280 and i["text"].startswith(label)]      # the button itself: the question on the next page holds the same words ("... want to use this item on?")
+    r = wait(on, 3)
     if not r: return dict(outcome="action_not_offered", offered=[i["text"] for i in look() if i["screen"] == "bottom" and i["x"] > 280])
     for _ in range(4):
         ui.tap(r[0]["x"], r[0]["y"]); t0 = time.time()
         while time.time() - t0 < 1.5:
-            time.sleep(.15); r = ui.find(label, look()) or None
-            if not r: return None
+            time.sleep(.15); q = on(look())
+            if not q: return None
+            r = q
     return dict(outcome="menu_did_not_answer")
 
 
@@ -166,14 +168,14 @@ def use_item(name, slot=None):
     _, err = _open_item(name)
     err = err or _action("Use this item")
     if err: close_all(); return err
-    said, before, t0, chosen, again = [], G.party(), time.time(), False, False
+    said, before, t0, chosen, again = [], G.party(), time.time(), False, 0
     time.sleep(.6)
     while time.time() - t0 < 25:
         s = look(); low = texts(s, "bottom")
         if any("Which Pok" in t for t in low):
             if chosen:                              # the prompt stays up while the choice sinks in, and comes back when more are left
                 if said or G.party() != before or time.time() - chosen > 9: break
-                if time.time() - chosen > 2 and not again: again = True; press("A", .1)      # the first press came too early for the game
+                if time.time() - chosen > 2 * (again + 1) and again < 3: again += 1; press("A", .1)      # the press came too early for the game
                 time.sleep(.2); continue
             if slot is None: close_all(); return dict(outcome="needs_slot")
             if not _pick_bag_target(slot): close_all(); return dict(outcome="target_not_selected")

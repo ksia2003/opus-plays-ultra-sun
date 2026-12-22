@@ -1,15 +1,16 @@
 """The battle reader against made-up screens: the pages no run has met yet, with the words the game's own text files use."""
-import fight, game as G, ui
-from boot import _real
 import boot
-boot.perf = lambda: None; boot._Clock.at = 1e18; _real_sleep = _real.sleep; fight.time = type("T", (), dict(time=staticmethod(_real.time), sleep=staticmethod(lambda x: _real_sleep(min(x, .002)))))
+boot.procs = lambda: None                    # no emulator here
+import fight, game as G, ui
+clock = [0.0]                                # made-up time: long waits pass at once, and the same way every run
+boot.perf = lambda: None; fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x))))
 P = lambda t, x, y, screen="top", w=90: dict(text=t, x=x, y=y, screen=screen, w=w, h=20, name="", root=0, addr=0)
 low = lambda t, x=160, y=100, w=120: P(t, x, y, "bottom", w)
 party = [dict(key=1, name="Aria", species=728, hp=35, max_hp=35, level=11, moves=[55], pp=[25]), dict(key=2, name="Volta", species=736, hp=27, max_hp=27, level=8, moves=[11], pp=[30])]
 rec = {0: dict(name="Popplio", species=728, hp=35, max_hp=35), 1: dict(name="Grubbin", species=736, hp=27, max_hp=27), 12: dict(name="Gumshoos", species=735, hp=40, max_hp=40), 18: dict(name="Yungoos", species=734, hp=20, max_hp=20)}
 fight._records = lambda: rec; G.party = lambda: party; G.windows = lambda *a: []; fight._command_up = lambda l: False; fight._back = lambda: False
 SCREEN, PRESSED, TAPPED = [[]], [], []
-ui.scan = lambda *a: SCREEN[0]
+ui.scan = lambda *a: (clock.__setitem__(0, clock[0] + .03), SCREEN[0])[1]
 fight.press = lambda b, h=0: PRESSED.append(b)
 ui.tap = lambda x, y: TAPPED.append((x, y))
 plates = [P("Gumshoos", 330, 20), P("Yungoos", 120, 40), P("Aria", 60, 170)]
