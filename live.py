@@ -131,6 +131,7 @@ def keep(every=20):
                 r = part("youtube", youtube); now = (r, bool(o and o["outputActive"]))
                 if now != last: log("youtube", r, "| obs sending", now[1], "| skipped frames", o and o["outputSkippedFrames"], "of", o and o["outputTotalFrames"]); last = now
                 part("music", music)
+                (HERE / "runs/pulse.json").write_text(json.dumps(dict(at=time.time(), youtube=r, sending=now[1], skipped=o and o["outputSkippedFrames"], frames=o and o["outputTotalFrames"])))
             if turn % 15 == 0 or turn == 3: part("recording", record)
         time.sleep(every)
 

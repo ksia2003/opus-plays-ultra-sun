@@ -24,7 +24,7 @@ def build():
             if name not in here: q.append(("CreateSceneItem", dict(sceneName=SCENE, sourceName=name, sceneItemEnabled=True)))
     for r in call(q): assert not (r and "error" in r), r
     ids = {i["sourceName"]: i["sceneItemId"] for i in call([("GetSceneItemList", dict(sceneName=SCENE))])[0]["sceneItems"]}; q = []
-    for k, (name, x, y) in enumerate(((GAME, 0, 0), (PAGE, 0, 0), (CHAT, 14, 130), (SOUND, 0, 0))):
+    for k, (name, x, y) in enumerate(((GAME, 0, 0), (PAGE, 0, 0), (CHAT, 1014, 85), (SOUND, 0, 0))):
         q += [("SetSceneItemIndex", dict(sceneName=SCENE, sceneItemId=ids[name], sceneItemIndex=k))]
         if name != SOUND: q += [("SetSceneItemTransform", dict(sceneName=SCENE, sceneItemId=ids[name], sceneItemTransform=dict(FLAT, positionX=x, positionY=y, **(dict(cropTop=620 - 230, scaleX=1.5, scaleY=1.5) if name == CHAT else {}))))]
     q += [("SetInputSettings", dict(inputName=CHAT, inputSettings=dict(css=FADE), overlay=True))]
