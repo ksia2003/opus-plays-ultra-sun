@@ -73,7 +73,7 @@ Dialogue
 - `story(lines=60)`: the last lines of dialogue and battle text so far. For when you forgot where you were told to go.
 
 Battle
-- `move("Move Name", target=None)`, `switch(slot)`, `item("Item Name", slot)` (no slot for things that work without choosing one, such as X items or Rotom Powers), `ball("Poké Ball")`, `run()`. Slots are party positions 1-6.
+- `move("Move Name", target=None, z=False)`, `switch(slot)`, `item("Item Name", slot)` (no slot for things that work without choosing one, such as X items or Rotom Powers), `ball("Poké Ball")`, `run()`. Slots are party positions 1-6. `z=True` uses the move with Z-Power: one Z-Move a battle, by a Pokémon that holds the crystal of the move's type; `z_move` in the result says whether it came off.
 - Each waits for the next decision and returns every message in between: `your_turn`, `choose_next_pokemon` (one fainted; send another with `switch`), `question` (yes/no, switching or sending out the next one, learning or forgetting a move, where a catch goes when the team is full, or anything else that is yours to pick: press it with `tap_text("Yes")` and go on with `advance()`), `choose_target` (more than one could be hit: call `move("Name", target=1)` with the number from `targets`: the foes from left to right, then your own side; with two foes out you may give `target` right away), `not_allowed` (the game would not have that ball or item; it is still your turn), `battle_over` (read what follows with `advance()`).
 
 Menus and shops

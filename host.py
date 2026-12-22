@@ -270,7 +270,7 @@ def _captions(log):
 
 def _advance(seconds, scenes):
     """Read on until something needs a decision or control is back."""
-    log, last, quiet, t0 = [], None, 0, time.time()
+    log, last, quiet, same, t0 = [], None, 0, 0, time.time()
     while time.time() - t0 < seconds:
         if menu.rotom_face() and G.pos().any() and not G.windows():      # lit: no battle and no event. Seen first, since it is the quickest look and the usual end
             p = G.pos(); time.sleep(.3 if log else 1.5)      # when nothing has been said yet an event may only just be starting
@@ -306,7 +306,10 @@ def _advance(seconds, scenes):
             w = n or w
         if len(w) > 1:
             R.options = [t.replace("\n", " ") for t in w[1]]; return dict(outcome="choice", question=" ".join(w[0]).replace("\n", " "), options=R.options, log=log)
-        if w[0] != last: _add_line(log, w[0], last or []); last = w[0]
+        if w[0] != last: _add_line(log, w[0], last or []); last, same = w[0], 0
+        else:
+            same += 1
+            if same > 9: return dict(outcome="other_screen", text=[i["text"].replace("\n", " ") for i in ui.scan()], log=log)      # A does not move it on: a page with buttons of its own
         boot.press("A", .1); time.sleep(.35)
     return dict(outcome="time", log=log)
 

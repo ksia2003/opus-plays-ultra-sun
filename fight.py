@@ -237,7 +237,8 @@ def _watch(asked, wait, target, ear, log):
     return dict(outcome="time", asked=asked, log=log, battle=state())
 
 
-def move(name, target=None):
+def move(name, target=None, z=False):
+    """Use a move by its name. z=True: with Z-Power, for the one who holds the crystal of the move's type; the result then says whether it was a Z-Move."""
     b = _to_command()
     if not b: return dict(outcome="no_battle")
     if b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
@@ -252,9 +253,12 @@ def move(name, target=None):
         if f: break
         time.sleep(.25); s = ui.scan(UI); b = state(s) or b
     if not f: press("B", .1); return dict(outcome="no_such_move", moves=b["moves"])
+    if z: time.sleep(.3); ui.tap(55, 130); time.sleep(1.2)      # the Z-POWER button; the moves keep their places
     time.sleep(.2); ui.tap(f[0]["x"] + 60, f[0]["y"]); time.sleep(.8); b = state()
     if b and b["menu"] == "moves": return dict(outcome="move_refused", asked=name, text=b["text"])
-    return _resolve(name, target=target)
+    r = _resolve(name, target=target)
+    if z and "log" in r: r["z_move"] = any("surrounded itself with its Z-Power" in x and not x.startswith(("The ", "Totem ")) for x in r["log"])
+    return r
 
 
 def switch(slot):

@@ -73,13 +73,18 @@ def eyes_flash(im=None):
     a, b = (ImageStat.Stat(im.crop(box)).mean[:3] for box in ((80, 60, 100, 80), (220, 60, 240, 80))); return max(abs((x + y) / 2 - e) for x, y, e in zip(a, b, EYES)) > 16
 
 
+def _wheel(im):
+    """The Roto Loto's white panel where the map was: both its lower corners (measured on the recording of 12-23)."""
+    return all(min(ImageStat.Stat(im.crop(box)).mean[:3]) > 225 for box in ((56, 195, 68, 215), (250, 195, 262, 215)))
+
+
 def roto_loto():
     """Touch the flashing eyes, let the wheel run, read what comes, and stop when the map is back."""
     if not eyes_flash(): time.sleep(.4)
     if not eyes_flash(): return dict(outcome="eyes_do_not_flash")
     had = dict(bag().get("rotom", [])); said, t0, begun, still = [], time.time(), False, 0; ui.tap(90, 68); time.sleep(.8)
     while time.time() - t0 < 60:
-        im = picture(); wheel = min(ImageStat.Stat(im.crop((30, 180, 44, 200))).mean[:3]) > 225      # its panel is white where the map was
+        im = picture(); wheel = _wheel(im)
         if begun and not wheel and rotom_face(im):      # the map is back, whatever he still says beside it
             still += 1
             if still >= 2: break

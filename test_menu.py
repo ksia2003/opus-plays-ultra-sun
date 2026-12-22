@@ -73,7 +73,7 @@ def screen(kind, flash=False):
     im = Image.new("RGB", (320, 240), (220, 60, 55)); d = ImageDraw.Draw(im)
     if kind == "talk": d.rectangle((0, 0, 320, 160), fill=(120, 215, 240)); return im
     d.rectangle((145, 0, 175, 40), fill=(60, 45, 45)); d.rectangle((60, 20, 110, 85), fill=(190, 210, 60) if flash else menu.EYES); d.rectangle((205, 20, 255, 85), fill=(190, 210, 60) if flash else menu.EYES)
-    d.rectangle((25, 90, 295, 235), fill=(250, 250, 250) if kind == "wheel" else (40, 110, 60)); return im
+    d.rectangle((50, 90, 270, 235), fill=(250, 250, 250) if kind == "wheel" else (40, 110, 60)); return im
 def loto(end_talk, flash=True, asks=False):
     steps = ["talk", "talk", "wheel", "talk", "window", "ask" if asks else "talk", "map"]; st = dict(k=-1, a=0, t=0); clock[0] = 0.0; have = {}
     now = lambda: steps[st["k"]] if st["k"] >= 0 else "map"
