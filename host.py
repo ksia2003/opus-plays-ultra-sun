@@ -483,7 +483,7 @@ def plan_read():
 
 
 def plan_write(text):
-    f = os.path.join(DATA, "plan.md"); open(f + ".new", "w", encoding="utf-8").write(str(text)[:4000]); os.replace(f + ".new", f); show(plan=dict(text=str(text)[:4000], n=_plan_number(), until=time.time() + 45)); return dict(outcome="saved")
+    f = os.path.join(DATA, "plan.md"); open(f + ".new", "w", encoding="utf-8").write(str(text)[:4000]); os.replace(f + ".new", f); show(plan=dict(text=str(text)[:4000], n=_plan_number(), until=time.time() + 45)); return dict(outcome="saved") if len(str(text)) <= 4000 else dict(outcome="saved_only_in_part", kept=4000, length=len(str(text)), lost=str(text)[4000:4160])
 
 
 def _plan_number():

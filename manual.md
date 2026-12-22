@@ -18,7 +18,7 @@ Rules
 - Think it over again at set moments: after a new catch, after a loss, and before a trial or any other big battle. Weigh everything you own, not only the six you carry, and change the team when another would be better.
 - Prepare for big battles. Expect what the opponent will use and set your order, moves, held items and levels for it.
 - Gather strength on the way: Pokémon, items and TMs in new places.
-- `strategy_time("what it is about")` is made for this. It opens by itself when someone joins or is lost; before big battles call it yourself. It stops the code, the game waits, and the next input brings a sheet of everything you own (types, stats, natures, abilities, moves, bag) with your plan so far. You then think at full depth. Save the outcome with `plan_write("...")`: it stays with you in every later conversation, and `plan_read()` shows it.
+- `strategy_time("what it is about")` is made for this. It opens by itself when someone joins or is lost; before big battles call it yourself. It stops the code, the game waits, and the next input brings a sheet of everything you own (types, stats, natures, abilities, moves, bag) with your plan so far. You then think at full depth. Save the outcome with `plan_write("...")` (up to 4,000 characters): it stays with you in every later conversation, and `plan_read()` shows it.
 
 ## How to answer
 

@@ -44,6 +44,27 @@ now, before = G.Ground(south + north), G.Ground(west + north + wall); a, b = np.
 assert now.path(a, b, pad=300)[1] is False; both = now.with_memory(before.parts, a, near=500); pts, ok = both.path(a, b, pad=2300); assert ok and min(q[0] for q in pts) < 400, pts
 assert len(both.segs) > len(now.segs) and now.with_memory(before.parts, np.array([1000., 0, 450.]), near=9000) is None and now.with_memory(now.parts, a) is None      # nothing remembered is trusted close by
 
+# a snag the plan does not show is walked round; one we cannot get past, or the goal itself, is reported as before
+class Walk(G.Game):
+    def __init__(self, rock, end=None): self.known = {}; self.map = (); self.foot = None; self.at = np.array([200., 0, 200.]); self.rock = rock; self.tries = 0; self.ground = G.Ground(mesh(0, 2000, 0, 1200))
+    def refresh(self): return self
+    def follow(self, pts, tmax=40):
+        self.tries += 1
+        for w in pts[1:]:
+            w = np.array(w); d = w - self.at; n = np.hypot(d[0], d[2]) or 1
+            for k in range(int(n // 10) + 1):
+                p = self.at + d / n * min(10, n); self.aim = (d[0] / n, d[2] / n)
+                if any(np.hypot(p[0] - r[0], p[2] - r[1]) < r[2] for r in self.rock): return "blocked"
+                self.at = p; d = w - self.at; n = np.hypot(d[0], d[2]) or 1
+        return "arrived"
+def walk(rock, to=(1800, 200)):
+    w = Walk(rock); G.pos = lambda: w.at.copy(); G.actors = lambda p=None: []; r = w.go(*to); return r["outcome"], w.tries
+assert walk([]) == ("arrived", 1) and walk([(1000, 200, 60)])[0] == "arrived" and walk([(1000, 200, 60)])[1] in (3, 5, 7), walk([(1000, 200, 60)])
+class Met(Walk):
+    def follow(self, pts, tmax=40): r = super().follow(pts, tmax); return "message_opened" if self.tries == 2 else r      # someone speaks to us as we step back
+w = Met([(1000, 200, 60)]); G.pos = lambda: w.at.copy(); assert w.go(1800, 200)["outcome"] == "message_opened"
+assert walk([(1000, y, 80) for y in range(0, 1300, 60)])[0] == "blocked" and walk([(1800, 200, 100)]) == ("blocked", 1)
+
 # through a door: what is up when we get there decides, and A is pressed only at a door that wants it
 put(A.ZONE, "H", 62); doors([exit_, front]); G._door_at[0] = None; put(A.DOORS, "I", p); clock = [0.0]; W = dict()
 G.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + max(x, .01)))))
