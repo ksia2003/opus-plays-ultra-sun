@@ -168,6 +168,9 @@ log = []; r = host._captions(log); assert r and r["outcome"] == "question" and "
 said = ["Alola!", "Alola!", "Are you coming?", "Are you coming?", "Are you coming?", "The Alola", "The Alola", "", "", "", ""]; told["a"] = 0
 ui.scan = lambda *a, **k: [dict(text=said[min(told["a"] + told.get("k", 0), 10)], x=48, y=198, screen="top", w=200, h=16)] if said[min(told["a"], 10)] else []
 log = []; assert host._captions(log) is None and log == ["Alola!", "Are you coming?", "The Alola"], (log, told)      # a question to nobody, and a title without a stop, are read on
+told.update(n=0, a=0)      # and the one about a new move outside a battle (12-24: declined three times, and A went back into the list each time)
+ui.scan = lambda *a, sure=False, **k: (told.__setitem__("n", told["n"] + 1), [dict(text="Should an old move be forgotten and", x=6, y=200, screen="top", w=200, h=16), dict(text="replaced with Venom Drench?", x=6, y=220, screen="top", w=200, h=16)] + ([dict(text=t, x=159, y=90 + 60 * i, screen="bottom", w=99, h=9) for i, t in enumerate(["Forget an old move", "Keep old moves!"])] if told["n"] > 6 and sure else []))[1]
+r = host._captions([]); assert r and r["outcome"] == "question" and "Keep old moves!" in r["text"] and told["a"] == 0, (r, told)
 print("caption question ok")
 host.G.actors = lambda p: [(8, (2260., 0., 5720.)), (9, (3000., 0., 5000.))]; r = host._in_the_way(dict(outcome="blocked", pos=[2253., -54., 5715.])); assert r["people_right_here"] == [8]; assert "people_right_here" not in host._in_the_way(dict(outcome="arrived", pos=[2253., -54., 5715.]))
 print("in the way ok")

@@ -311,10 +311,10 @@ def _caption(sure=True):
 
 def _answers(words):
     """The buttons on the lower screen that answer a question, or None. They come up a moment after the words, and what stood there before can still be read meanwhile."""
-    tries = 12 if re.search(r"want to send|to do with it", words) else 2
+    tries = 12 if re.search(r"want to send|to do with it|old move be forgotten", words) else 4
     for k in range(tries):                           # the last look reads everything: the quick one misses a place that never held words
         t = [i["text"].replace("\n", " ") for i in ui.scan(sure=k % 4 == 3 or k == tries - 1) if i["screen"] == "bottom"]
-        if sum(bool(fight.ASK.match(x)) or x in ("Yes", "No") for x in t) > 1: return t
+        if sum(bool(fight.ASK.match(x)) or x in ("Yes", "No") or bool(re.match(r"Forget an old move|Keep old moves", x)) for x in t) > 1: return t
         time.sleep(.3)
     return None
 
