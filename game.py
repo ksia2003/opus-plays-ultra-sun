@@ -13,6 +13,7 @@ POS, PARTY, ACTORS, ACTOR_SIZE = A.POS, A.PARTY, A.ACTORS, A.ACTOR_SIZE
 MESH = struct.pack("<I", 0x14120500)
 TRI = np.dtype([("v", "<f4", (3, 4)), ("n", "<f4", 4), ("a", "<u4", 2)])
 FOV = 1 / math.tan(math.radians(35) / 2)
+WALKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "walks")
 CELL, RADIUS = 30.0, 42.0          # grid pitch and clearance kept from walls
 JUNK = re.compile(r"^[\s０-９0-9あ：:／/+—l\n]*$")
 
@@ -435,7 +436,16 @@ class Game:
             stuck.append(snags[-1]); pts = pts + more; r = self.follow(more); e = pos()
             if r == "blocked" and len(stuck) > 1 and all(math.hypot(e[0] - s[0], e[2] - s[2]) < 200 for s in stuck): break      # twice round and still at the same spot: too narrow, not something to step past
         if r == "blocked" and len(snags) == 5 and e.any() and getattr(self, "aim", None) and math.hypot(x - e[0], z - e[2]) > 160: self._remember_snag((e[0] + 70 * self.aim[0], e[1], e[2] + 70 * self.aim[1]))
+        if r == "blocked" and math.hypot(x - e[0], z - e[2]) > 160: self._keep_walk(start=p, goal=q, end=e, way=pts, snags=snags, people=people, doors=mouths, planned=ok)
         return dict(outcome=r if ok or r != "arrived" else "closest_reachable", left=round(math.hypot(x-e[0], z-e[2])), pos=e.round().tolist(), legs=len(pts) - 1)
+
+    def _keep_walk(self, **of):
+        """The ground and the course of a walk that failed, for the maintainer to walk again offline: the last eighty, and only where the host has made the folder."""
+        try:
+            if not os.path.isdir(WALKS): return
+            for old in sorted(os.listdir(WALKS))[:-79]: os.remove(os.path.join(WALKS, old))
+            np.savez_compressed(os.path.join(WALKS, f"{time.time():.1f}.npz"), floor=self.ground.floor.astype("f4"), kind=self.ground.kind, segs=self.ground.segs.astype("f4"), zone=zone_number(), **{k: np.array(v, float) for k, v in of.items()})
+        except Exception: pass                        # never at the cost of the walk
 
     def _remember_snag(self, at):
         """Where something the plan does not show held us up: kept for ten minutes, for this map and this way of travelling."""

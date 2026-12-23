@@ -90,7 +90,7 @@ class Player:
                 self.buffer += d
 
     def ask(self, text, pictures=(), seconds=None):
-        seconds = seconds or dict(max=600, xhigh=400).get(self.effort, 240)
+        seconds = seconds or dict(max=1800, xhigh=900, high=480).get(self.effort, 300)      # it thinks as long as it needs: at 600 a plan for Ultra Necrozma was cut off and thrown away (12-24)
         content = [dict(type="text", text=text)]
         for label, data in pictures: content += [dict(type="text", text=f"[{label}]"), dict(type="image", source=dict(type="base64", media_type="image/jpeg", data=data))]
         if not self.proc: self.open()
@@ -182,7 +182,7 @@ def main():
 
     r = pc(dict(op="observe")); told = F / "untold.json"      # the last result, when a stop came before the player heard it
     message = json.loads(told.read_text()) if told.exists() else {}; late = []
-    if isinstance(message, list): message, late = message
+    if isinstance(message, list): message, late, *w = message; wish = w[0] if w else "max" if "strategy_time" in message else None      # how deep it was going to think is part of it: a restart had made the plan for Ultra Necrozma a shallow one (12-24)
     if late: r["images"] = late
     while n < end and time.time() - t0 < a.minutes * 60 and not (F / "stop").exists():
         if me.context > CONTEXT or me.pictures >= PICTURES or broke >= 2 or (F / "handover").exists() and me.started:      # a cache that keeps breaking costs more than starting over
@@ -213,7 +213,7 @@ def main():
             q = r["ask"]; v = poll.ask(q["question"], q["options"], q["seconds"], lambda **k: pc(dict(op="view", view=k)))
             message["chat_vote"] = dict(question=q["question"], votes=v) if v and any(v.values()) else dict(question=q["question"], outcome="no_votes" if v else "nobody_watching"); write(n=n, t=time.time(), kind="vote", question=q, votes=v)
         if r.get("strategy"): calm = r["strategy"].pop("by_itself", False); message["strategy_time"] = dict(r["strategy"], how="The game waits. Think the whole team over against what lies ahead, decide, save the outcome with plan_write(), and carry it out."); wish = "xhigh" if calm else "max"      # somebody new alone is no battle: three minutes of the deepest thought over it left the stream standing (12-23). A loss, and every session the player calls, gets all there is
-        told.write_text(json.dumps([message, r["images"]], ensure_ascii=False))
+        told.write_text(json.dumps([message, r["images"], wish], ensure_ascii=False))
         print("   ->", json.dumps(message, ensure_ascii=False)[:1500], flush=True); write(n=n, t=time.time(), kind="result", result=r.get("result"))
         if a.backup and time.time() - saved > 180 and r["state"].get("scene") == "field":
             slots = a.backup.split(","); k = int(slots[int(time.time() // 180) % len(slots)]); ok = pc(dict(op="save_state", slot=k))["reply"]; write(n=n, t=time.time(), kind="backup", slot=k, accepted=ok); saved = time.time()
