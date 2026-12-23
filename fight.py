@@ -308,7 +308,8 @@ def move(name, target=None, z=False):
     time.sleep(.2); ui.tap(f[0]["x"] + 60, f[0]["y"]); time.sleep(.8); b = state()
     if b and b["menu"] == "moves": return dict(outcome="move_refused", asked=name, text=b["text"])
     r = _resolve(name, target=target)
-    if z and "log" in r: r["z_move"] = any("surrounded itself with its Z-Power" in x and not x.startswith(("The ", "Totem ")) for x in r["log"])
+    if z and r["outcome"] == "choose_target": r["z_power"] = "on; it stays on when you now give the target"      # not "z_move: False": nothing has been used yet (12-23, before the Totem Mimikyu)
+    elif z and "log" in r: r["z_move"] = any("surrounded itself with its Z-Power" in x and not x.startswith(("The ", "Totem ")) for x in r["log"])
     return r
 
 
