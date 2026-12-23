@@ -55,7 +55,7 @@ class Rules:
         elif closed: self.battle["why"] = "trial"
         elif not self.armed: pass
         elif any(o["species"] in (species, number) for o in self.owned.values()): self.battle["why"] = "already own one"
-        else: self.places[str(place)] = dict(species=species, key=str(key), end="open"); self.battle["may"] = True; self.save()
+        else: self.places[str(place)] = dict(species=species, key=str(key), end="open"); self.battle.update(may=True, new=True); self.save()
         return self.battle["may"]
 
     def see_boxed(self, boxed):
@@ -78,6 +78,11 @@ class Rules:
     def called(self, key):
         """An ally the wild one called in is never the first of its place."""
         if self.battle: self.battle["ally"] = str(key)
+
+    def mistaken(self):
+        """It was a trainer's all along: the place is as open as before."""
+        b, self.battle = self.battle, None
+        if b and b.get("new") and self.places.get(str(b["place"]), {}).get("end") == "open": del self.places[str(b["place"])]; self.save()
 
     def over(self, caught):
         p = self.battle and self.places.get(str(self.battle["place"]))

@@ -114,3 +114,29 @@ n6 = [0]; st5["k"] = 0; clock[0] = 0.0; pages[:] = [[["Where do you want to send
 def late(*a, **k): n6[0] += 1; return [dict(text=t, x=20 * i, y=150, screen="bottom", w=9, h=9) for i, t in enumerate(["Q", "W", "E"] if n6[0] < 5 else ["Add to your party", "Send to a Box"])]
 ui.scan = late; r = host._advance(20, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "question" and st5["k"] == 0, (r, st5)
 print("late buttons ok")
+
+# two trainers at once leave data where a wild one's lies: once the game has said who challenges, the place stays open
+import importlib as il3; il3.reload(host); N_ = host.N; ori = N_["species"].index("Oricorio")
+def golf(first_look):
+    ru = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); ru.armed = True; host.R.rules, host.R.wild, host.R.boss, host.R.trainer = ru, False, False, False
+    host.pcbox.boxed = lambda: []; host.G.mon = lambda b: dict(species=ori, key=77); host.boot.rd = lambda a, n: b""; host.menu.bag = lambda: dict(items=[("Quick Ball", 3)], z=[]); host._place = lambda: "Hano Grand Resort"; host.G.party = lambda: []
+    host.fight.state = lambda: dict(foes=[dict(name="Oricorio")] * 2, mine=[], message=None, menu="command")
+    if first_look: host._begin(); assert "Hano Grand Resort" in ru.places                     # looked at before a word was read
+    host._note_wild(["You are challenged by Golf Buddies Tara and Tina!", "Golfer Tara sent out Oricorio!"]); host._begin(); assert not host.R.wild and "Hano Grand Resort" not in ru.places, ru.places
+    host._note_wild(["The opposing Oricorio fainted!", "You received $3,120 for winning!"], True); assert not ru.places and not host.R.trainer
+    host._heard("A wild Oricorio appeared!"); host._begin(); assert host.R.wild and ru.places["Hano Grand Resort"]["end"] == "open"; host._note_wild(["The wild Oricorio fainted!"], True); assert ru.places["Hano Grand Resort"]["end"] == "gone"
+golf(False); golf(True)
+ru = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); ru.armed = True; host.R.rules = ru; ru.meet("Hano Grand Resort", "Oricorio", 77, 3, ori); host.R.wild = True; host._note_wild(["You received $3,120 for winning!"], True); assert not ru.places; host.R.rules = None      # only the end was seen
+print("two trainers ok")
+# the arrow on an orange carpet (colours measured in the recording of 12-23 18:01): "Maybe later" and "No" reached at the first press, "Yes" at none
+from PIL import Image as Im, ImageDraw as Dr
+def carpet(ground, want):
+    st = dict(at=0, got=None, n=0); names = ["For sure!", "Maybe later", "Who are you?"]; ys = [100, 120, 140]
+    def screens():
+        im = Im.new("RGB", (400, 240), ground); d = Dr.Draw(im); d.rectangle((280, 88, 390, 152), fill=(208, 240, 224)); y = ys[st["at"]]; d.polygon([(266, y - 7), (284, y), (266, y + 7)], fill=(240, 130, 130)); d.polygon([(268, y), (280, y), (268, y + 5)], fill=(214, 30, 52)); return im, None
+    def press(b, h=0): st.update(at=(st["at"] + 1) % 3, n=st["n"] + 1) if b == "DOWN" else st.update(got=st["at"])
+    host.boot.screens = screens; host.boot.press = press; ui.scan = lambda *a, **k: [dict(text=t, x=290, y=y, w=60, h=16, screen="top") for t, y in zip(names, ys)]; host.R.options = names; host.time = type("T", (), dict(time=staticmethod(lambda: 0), sleep=staticmethod(lambda x: None)))
+    assert host._pick(want) and st["got"] == want and st["n"] == want, (ground, want, st)
+for ground in ((212, 84, 24), (224, 88, 28), (60, 120, 60), (200, 40, 45), (240, 235, 220)):
+    for want in range(3): carpet(ground, want)
+print("arrow on a carpet ok")

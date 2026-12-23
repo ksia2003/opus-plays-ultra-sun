@@ -317,7 +317,10 @@ def switch(slot):
         if not b or b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
         ui.tap(*COMMAND["pokemon"]); time.sleep(1.2)
     name = party_hp()[slot - 1]["name"] if slot <= len(party_hp()) else None
-    f = [i for i in look() if i["screen"] == "bottom" and i["text"] == name]
+    for _ in range(12):                              # the team page can take longer to come up (12-23)
+        f = [i for i in look() if i["screen"] == "bottom" and i["text"] == name]
+        if f or not name: break
+        time.sleep(.25)
     if not f: return dict(outcome="no_such_pokemon", party=[p["name"] for p in party_hp()])
     ui.tap(f[0]["x"], f[0]["y"]); time.sleep(1.0)
     f = [i for i in look() if i["screen"] == "bottom" and i["text"] in ("Switch", "Switch In", "Send Out")]

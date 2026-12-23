@@ -25,7 +25,7 @@ class Stop(BaseException):
 
 
 class Run:
-    deadline = None; thread = None; log = []; images = []; acted = False; wild = False; boss = False; options = []; intro = None; rules = None; sheet = None; known = None; due = []; filed = None; ask = None; dark = None; mount = None; facing = None
+    deadline = None; thread = None; log = []; images = []; acted = False; wild = False; trainer = False; boss = False; options = []; intro = None; rules = None; sheet = None; known = None; due = []; filed = None; ask = None; dark = None; mount = None; facing = None
 
 
 R = Run()
@@ -84,7 +84,7 @@ def _fight():
     b = fight.state()
     if b and b["message"]: _heard(b["message"])
     if b and b["foes"]: R.facing = b["foes"][0]["name"]
-    if b and b["foes"] and not R.wild: R.wild = _is_wild(b)
+    if b and b["foes"] and not R.wild and not R.trainer: R.wild = _is_wild(b)      # two trainers at once do leave something there (12-23: the Golf Buddies' Oricorio used up Hano Grand Resort)
     return b if b and (b["foes"] or b["mine"] or b["message"] or b["menu"]) else None
 
 
@@ -100,10 +100,14 @@ def _heard(line):
 
 def _note_wild(log, over=False):
     if any(re.search(r"\bTotem\b|aura flared to life", t) for t in log or []): R.boss = True
-    if over: _late(log); R.wild = R.boss = False; _end(); return              # the next battle is a trainer's until its first line says otherwise
+    if over:
+        if any(re.search(r"^You defeated |\bfor winning!", t) for t in log or []) and R.rules: R.rules.mistaken()      # only a trainer pays
+        _late(log); R.wild = R.boss = R.trainer = False; _end(); return              # the next battle is a trainer's until its first line says otherwise
     for t in log or []:
-        if re.search(r"\bwild\b", t, re.I): R.wild = True
-        if re.search(r"challeng|would like to battle|sent out", t, re.I) and not re.search(r"\bwild\b", t, re.I): R.wild = False
+        if re.search(r"\bwild\b", t, re.I): R.wild, R.trainer = True, False
+        if re.search(r"challeng|would like to battle|sent out", t, re.I) and not re.search(r"\bwild\b", t, re.I):
+            R.wild, R.trainer = False, True
+            if R.rules: R.rules.mistaken()
 
 
 def _late(log):
@@ -145,7 +149,7 @@ def _settled(r):
 
 def _afoot():
     """A battle that ended with a catch and its naming ends without a word. Whoever walks is out of it."""
-    if (R.wild or R.boss or R.rules and R.rules.battle) and G.pos().any() and G.CAM.get() is not None and not _fight(): R.wild = R.boss = False; _end()
+    if (R.wild or R.boss or R.trainer or R.rules and R.rules.battle) and G.pos().any() and G.CAM.get() is not None and not _fight(): R.wild = R.boss = R.trainer = False; _end()
 
 
 def ride(name):
@@ -387,12 +391,15 @@ def _list(w):
     g = [[t.replace("\n", " ") for t in x] for x in w[1:] if not all(re.fullmatch(r"\$\s*[\d,]+", t.strip()) for t in x)]; return g[-1] if g else None
 
 
-def _reds(rows, im=None):
-    """How much red there is left of each of these rows (x, y of the words, on the upper screen): the arrow, and whatever red the scene behind shows through."""
-    im = im or boot.screens()[0]; k = im.size[0] / 400; out = []
-    for x, y, *w in rows:                        # the arrow stands just left of the words, so further out the longer they are (12-23: "The middle Marowak")
-        box = im.crop((int((x - max(72, w[0] / 2 + 26 if w else 0)) * k), int((y - 9) * k), int((x - 18) * k), int((y + 9) * k))).convert("RGB"); out.append(sum(1 for r, g, b in box.getdata() if r > 190 and g < 100 and b < 100) / k / k)
-    return out
+def _beside(rows, im=None):
+    """What stands left of each of these rows (x, y, width of the words, on the upper screen): the arrow's place, as pixels, and the scale of the picture."""
+    im = im or boot.screens()[0]; k = im.size[0] / 400                        # the arrow stands just left of the words, so further out the longer they are (12-23: "The middle Marowak")
+    return [list(im.crop((int((x - max(72, w[0] / 2 + 26 if w else 0)) * k), int((y - 9) * k), int((x - 18) * k), int((y + 9) * k))).convert("RGB").getdata()) for x, y, *w in rows], k
+
+
+def _reds(boxes, k):
+    """How much of the arrow's crimson there is in each. An orange carpet behind it is not that (12-23, Hano Grand Resort: the arrow hid the carpet, so its row seemed to lose red, and "Maybe later" became "For sure!")."""
+    return [sum(1 for r, g, b in box if r > 170 and r - g > 70 and b > g - 14) / k / k for box in boxes]
 
 
 def _pick(option):
@@ -404,12 +411,15 @@ def _pick(option):
         if len(at) != 1: return False
         rows.append((at[0]["x"], at[0]["y"], at[0]["w"]))
     if len(rows) < 2 or [r[1] for r in rows] != sorted(r[1] for r in rows): return False
-    a = _reds(rows)
-    if option == 0 and a[0] > 12: boot.press("A", .1); time.sleep(.5); return True      # where a list opens
+    was, k = _beside(rows); a = _reds(was, k); pos = 0                         # a list opens on its first row
+    if option == 0 and a[0] > 12: boot.press("A", .1); time.sleep(.5); return True
     for _ in range(10):
-        boot.press("DOWN", .1); time.sleep(.3); b = _reds(rows); d = [y - x for x, y in zip(a, b)]; a = b
-        if max(d) < 12 or min(d) > -12: continue                   # it did not move: the press was lost
-        if d.index(max(d)) == option: boot.press("A", .1); time.sleep(.5); return True
+        boot.press("DOWN", .1); time.sleep(.3); now, k = _beside(rows); b = _reds(now, k); d = [y - x for x, y in zip(a, b)]
+        moved = [n for n, (p, q) in enumerate(zip(was, now)) if sum(1 for u, v in zip(p, q) if max(abs(u[0] - v[0]), abs(u[1] - v[1]), abs(u[2] - v[2])) > 40) / k / k > 12]; was, a = now, b
+        if max(d) >= 12 and min(d) <= -12: pos = d.index(max(d))
+        elif len(moved) == 2 and pos in moved: pos = sum(moved) - pos          # on a red ground its colour says nothing, but it left one row and came to another
+        else: continue                           # it did not move: the press was lost
+        if pos == option: boot.press("A", .1); time.sleep(.5); return True
     return False
 
 

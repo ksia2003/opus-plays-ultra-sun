@@ -176,3 +176,12 @@ def tap2(x, y):
     else: sw["n"] += 1; sw["page"] = "gone" if sw["n"] > 1 else "one"
 ui.tap = tap2; r = fight.switch(2); assert r["outcome"] == "your_turn" and sw == dict(page="gone", n=2), (r, sw)
 print("switch again ok")
+
+# the team page comes up late
+sw.update(page="wait", n=0); late = [4]
+def look3(*a):
+    if sw["page"] == "wait": late[0] -= 1; sw["page"] = "party" if late[0] <= 0 else "wait"; return []
+    return [low("Odette", 80, 40), low("Truffle", 240, 160)] if sw["page"] == "party" else [low("Switch", 183, 181)] if sw["page"] == "one" else []
+fight.look = look3; r = fight.switch(2); assert r["outcome"] == "your_turn", (r, sw)
+fight.look = lambda *a: []; clock[0] = 0.0; assert fight.switch(2)["outcome"] == "no_such_pokemon" and clock[0] < 6
+print("late team page ok")
