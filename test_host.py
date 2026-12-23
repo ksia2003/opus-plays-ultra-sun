@@ -71,3 +71,7 @@ def wide(want):
     host.g = type("g", (), dict(choose=staticmethod(lambda n: st.__setitem__("got", "blind")))); host.choose(want); return st["got"]
 for o in ("The middle Marowak", "Show me again!", "The right Marowak"): assert wide(o) == o, (o, wide(o))
 print("long options ok")
+# a place without position, map or words: handed back, not waited for
+host.G.windows = lambda *a, **k: []; host.menu.rotom_face = lambda *a: None; host._fight = lambda: None; host.G.pos = lambda: __import__("numpy").zeros(3); host.G.banner = lambda *a: None; host.G.CAM.get = lambda *a: None; ui.scan = lambda *a, **k: (host.time.sleep(.05), [])[1]; ui.find = lambda *a, **k: []; host._caption = lambda: ""
+host.g = type("g", (), dict(place=None)); host.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); t = clock[0]; r = host._advance(150, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "other_screen" and clock[0] - t < 16, (r, clock[0] - t)
+print("plaza ok")

@@ -324,9 +324,10 @@ def _advance(seconds, scenes):
                     r = _captions(log)
                     if r: return dict(r, log=log)
                     quiet = 0; continue
-            if quiet > (6 if ui.find("No") else 25) or time.time() - since > 15:                         # nothing to read and no control: show it instead of guessing
+            if quiet > (6 if ui.find("No") else 25) or time.time() - since > 12:                         # nothing to read and no control: show it instead of guessing
                 t = [i["text"].replace("\n", " ") for i in ui.scan()]
                 if t: return dict(outcome="question" if "Yes" in t and "No" in t else "other_screen", text=t, log=log)
+                if time.time() - since > 12: return dict(outcome="other_screen", text=[], log=log, how="nothing to read for a while and no sign whether you can move (it is so in the Festival Plaza): see() shows it")
             time.sleep(.3); continue
         quiet = 0
         for _ in range(20):
