@@ -361,7 +361,7 @@ class Game:
                 p = pos(); d = math.hypot(w[0]-p[0], w[2]-p[2])
                 if d < max(r, min(60, .6 * np.linalg.norm(p - prev)) if prev is not None else 0): break      # a fast game takes longer strides between two looks
                 prev = p
-                if p.any() and (self.foot is None or np.linalg.norm(p - self.foot) < 600): self.foot = p      # where we last stood before any jump
+                if p.any() and (self.foot is None or np.linalg.norm(p - self.foot) < 900): self.foot = p      # where we last stood before any jump
                 m = CAM.read()
                 if m is None: inp(); time.sleep(.25); m = CAM.get()
                 if m is None: return "message_opened" if windows() else "scene_started"
