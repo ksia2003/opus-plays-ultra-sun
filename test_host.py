@@ -164,9 +164,10 @@ print("caption question ok")
 host.G.actors = lambda p: [(8, (2260., 0., 5720.)), (9, (3000., 0., 5000.))]; r = host._in_the_way(dict(outcome="blocked", pos=[2253., -54., 5715.])); assert r["people_right_here"] == [8]; assert "people_right_here" not in host._in_the_way(dict(outcome="arrived", pos=[2253., -54., 5715.]))
 print("in the way ok")
 
-# the name keyboard comes up a while after the Yes; the old Yes and No can be read meanwhile
+# the name keyboard comes up a while after the Yes; the Yes and No stay readable behind it (12-23: Kepler)
 il3.reload(host); clock[0] = 0.0; host.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); host.R.rules = None; keys = []; host._both_picture = lambda: Im.new("RGB", (8, 8)); up = [2.0]
-ui.scan = lambda *a, **k: [dict(text="Grimer’s nickname?", x=6, y=20, screen="top")] + ([dict(text="Yes", x=159, y=90, screen="bottom")] if clock[0] < up[0] else []); ui.tap = lambda x, y: keys.append(clock[0])
+ui.scan = lambda *a, **k: [dict(text="Grimer’s nickname?", x=6, y=217, screen="top"), dict(text="Yes", x=159, y=90, screen="bottom"), dict(text="No", x=159, y=150, screen="bottom")] + ([dict(text=c, x=9, y=110, screen="bottom") for c in ["1", "1", "Delete", "OK", *"QWERTYUIOPASDFGHJKLZXCVBNM"]] if clock[0] >= up[0] else []); ui.tap = lambda x, y: keys.append(clock[0])
 r = host.type_name("Opal"); assert r["outcome"] == "typed" and len(keys) == 5 and keys[0] > 2.0, (r, keys)
-up[0] = 1e9; assert host.type_name("Opal")["outcome"] == "no_name_keyboard" and len(keys) == 5
+up[0] = 0; r = host.type_name("Opal"); assert r["outcome"] == "typed", r
+up[0] = 1e9; assert host.type_name("Opal")["outcome"] == "no_name_keyboard" and len(keys) == 10
 print("late keyboard ok")

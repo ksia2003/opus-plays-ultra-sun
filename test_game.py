@@ -14,11 +14,12 @@ person(0, 3858, 4, 2839); person(4, 2383, 4, 2479); person(5, 3780, 49, 1611); p
 assert [i for i, _ in G.actors((2000, 4, 2000))] == [0, 4, 5], G.actors((2000, 4, 2000))      # not the hidden one, the empty place, or another floor
 
 A.THINGS = (0x7B2848, 0x30380000, 0x1000)
-def thing(n, x, z, there=1, model=G.BALL, rec=True):
+def thing(n, x, z, there=1, model=0x1D, rec=True):
     a, r = 0x30380100 + 0x100 * n, 0x31A80000 + 0x40 * n; put(a, "I", 0x7B2848); put(a + 0x10, "I3f", there, x, 0, z); put(a + 0x4C, "I", r)
     if rec: put(r + 4, "3f", x, 0, z); put(r + 0x30, "I", model)
 thing(0, 100, 200, model=0x65); thing(1, 300, 400, rec=False); thing(2, 500, 600, there=0); thing(3, 700, 800)
 assert G.items() == [(3, (700.0, 0.0, 800.0))], G.items()      # not a door, one that cannot be read, or one already taken; the id counts them all
+assert 0x1E in G.BALL and 0x27 not in G.BALL      # the yellow ball of a machine is an item; a Totem Sticker is found by looking
 A.DOORS = 0x300008B4; put(A.ZONE, "H", 62); p = 0x31A89F64; put(A.DOORS, "I", p)
 def doors(*parts):
     """One part for each zone drawn together, the way the game keeps them: a count, the doors, and boxes behind them."""

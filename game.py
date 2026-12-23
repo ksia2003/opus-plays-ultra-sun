@@ -237,7 +237,7 @@ def afoot():
 
 
 EVENT = ("message_opened", "scene_started", "new_area")      # ways a walk ends that are not ours to press A at
-BALL = 0x1D                                  # the model of an item lying on the ground
+BALL = (0x1D, 0x1E)                          # the models of an item lying on the ground: a red ball, and the yellow one of a machine
 
 
 def items(p=None):
@@ -250,7 +250,7 @@ def items(p=None):
         there, x, y, z = struct.unpack_from("<I3f", d, i + 0x10); r = struct.unpack_from("<I", d, i + 0x4C)[0]
         if not 0x31000000 <= r < 0x34800000 or not all(map(math.isfinite, (x, y, z))) or not 1 < abs(x) < 1e6: continue
         c = rd(r, 0x34)
-        if not c or struct.unpack_from("<I", c, 0x30)[0] != BALL or max(abs(a - b) for a, b in zip(struct.unpack_from("<3f", c, 4), (x, y, z))) > 1: continue
+        if not c or struct.unpack_from("<I", c, 0x30)[0] not in BALL or max(abs(a - b) for a, b in zip(struct.unpack_from("<3f", c, 4), (x, y, z))) > 1: continue
         if there == 1: out.append((k, (x, y, z)))
     return out
 

@@ -509,7 +509,7 @@ def type_name(text):
     if R.rules and any(m["name"] == str(text).strip().capitalize() for m in [*G.party(), *pcbox.boxed()]): return dict(outcome="refused", why=f"another one is already called {text}")
     for k in range(14):                              # it comes up a while after the Yes: twice the name was refused for that (12-23)
         s = ui.scan(sure=k % 4 == 3)
-        if any("name?" in i["text"].lower() for i in s if i["screen"] == "top") and not any(i["text"] in ("Yes", "No") for i in s): break
+        if any("name?" in i["text"].lower() for i in s if i["screen"] == "top") and len({i["text"].lower() for i in s if i["screen"] == "bottom" and len(i["text"]) == 1 and i["text"].isalpha()}) > 15: break      # its own letters are the sign; the Yes and No of the question before stay readable behind it
         time.sleep(.4)
     else: return dict(outcome="no_name_keyboard")
     if k: time.sleep(.5)
