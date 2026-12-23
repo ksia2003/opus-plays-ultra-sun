@@ -686,10 +686,10 @@ def pc(store=(), take=()):
 def boxes(): return [dict(name=m["name"], species=N["species"][m["species"]], box=m["box"], moves=[N["moves"][k] for k in m["moves"]], **({"fallen": True} if R.rules and R.rules.switch(m) else {})) for m in pcbox.boxed()]
 
 
-def use_item(name, slot=None):
+def use_item(name, slot=None, times=1):
     """The rules hold in the field too: nothing brings back the fallen, and nothing is spent on them."""
     p = G.party(); no = R.rules and R.rules.item(name, p[slot - 1] if isinstance(slot, int) and 0 < slot <= len(p) else None)
-    return dict(outcome="refused", why=no) if no else menu.use_item(name, slot)
+    return dict(outcome="refused", why=no) if no else menu.use_item(name, slot, times)
 
 
 COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, enter=enter, report_problem=report_problem, roto_loto=roto_loto, fish=fish, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,

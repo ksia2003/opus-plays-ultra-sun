@@ -123,6 +123,24 @@ def candy(evolves):
 r, st = candy(True); assert r["outcome"] == "event_started" and "evolving" in r["text"][0] and not st["closed"], (r, st)
 r, st = candy(False); assert r["outcome"] == "used" and st["closed"], (r, st)
 print("candy ok")
+# several of one kind on the same one, without leaving the bag; stops where the game says it has no more effect, or when none are left
+def feed(times, have, room, lose=()):
+    st = dict(page="who", n=have, room=room, a=0, opened=0, press=0); clock[0] = 0.0
+    def look(*r, **k):
+        sleep(.02); return {"who": [low("Which Pokémon do you\nwant to use this item on?", 317, 4), low("Shade", 40, 12)], "said": [low("Shade’s base Speed rose!", 20, 20)], "no": [low("It won’t have any effect.", 20, 20)], "field": []}[st["page"]]
+    def press(b, h=0):
+        if b != "A": return
+        st["press"] += 1
+        if st["press"] in lose: return
+        if st["page"] == "who": st.update(page="said" if st["room"] else "no"); st.update(n=st["n"] - 1, room=st["room"] - 1) if st["room"] else None
+        elif st["page"] in ("said", "no"): st["page"] = "who" if st["n"] else "field"
+    menu.look = ui.scan = look; menu.press = press; menu._open_item = lambda n: (st.update(opened=st["opened"] + 1), (True, None))[1]; menu.close_all = lambda: True; menu._action = lambda l: None; menu._pick_bag_target = lambda s: press("A") or True
+    menu.in_field = lambda: st["page"] == "field"; menu.bag = lambda: dict(medicine=[("Carbos", st["n"])] if st["n"] else []); G.party = lambda: [dict(name="Shade", hp=9, level=9, pp=[1], moves=[1])]; return menu.use_item("Carbos", 1, times), st
+for times, have, room, want in ((1, 5, 9, 1), (3, 5, 9, 3), (5, 5, 9, 5), (9, 5, 9, 5), (4, 6, 2, 2), (1, 1, 9, 1)):
+    r, st = feed(times, have, room); assert have - st["n"] == want and r["left"] == have - want and r["outcome"] == "used" and st["opened"] == 1 and (times == 1 or r["used"] == want), (times, have, room, r, st)
+r, st = feed(3, 5, 0); assert r["outcome"] == "no_effect" and r["used"] == 0, r
+r, st = feed(3, 6, 9, lose=(3,)); assert r["used"] == 3 and st["n"] == 3, (r, st)
+print("several at once ok")
 # a Rotom Power: asks for nobody, leaves the bag, speaks in the field
 def power(starts):
     st = dict(page="menu", n=1); clock[0] = 0.0

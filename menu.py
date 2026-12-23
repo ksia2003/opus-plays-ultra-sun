@@ -227,12 +227,13 @@ def _pick_bag_target(slot, see=None):
     return False
 
 
-def use_item(name, slot=None):
-    """Use a bag item in the field, on party member slot (1-6) if it asks for one."""
+def use_item(name, slot=None, times=1):
+    """Use a bag item in the field, on party member slot (1-6) if it asks for one. times: that many of it one after another on the same one, without closing the bag."""
+    times = max(1, min(int(times), 99))
     count = lambda: dict(sum(bag().values(), [])).get(name, 0); had = count(); _, err = _open_item(name)
     err = err or _action("Use this item")
     if err: close_all(); return err
-    said, before, t0, chosen, again = [], G.party(), time.time(), False, 0
+    said, before, t0, chosen, again, left = [], G.party(), time.time(), False, 0, had
     time.sleep(.6)
     while time.time() - t0 < 25:
         if name.startswith("Roto ") and not said and count() < had:      # gone without asking for anybody: a Rotom Power leaves the bag and says so in the field (12-23: 30 s and "no_effect" for one that worked)
@@ -248,10 +249,12 @@ def use_item(name, slot=None):
         if yes and chosen and name.endswith(" Z"): ui.tap(yes[0]["x"], yes[0]["y"]); time.sleep(.9); continue      # "already holding ...: swap them?"
         if any("Which Pok" in t for t in low):
             if chosen:                              # the prompt stays up while the choice sinks in, and comes back when more are left
-                if said or G.party() != before or time.time() - chosen > 9:
+                took = count() < left or bool(said) and said[-1].startswith("It won") if left < had else said or G.party() != before      # from the second one on the words are old: the bag tells
+                if took or time.time() - chosen > 9:
                     if [m["level"] for m in G.party()] != [m["level"] for m in before]:      # a level gained: an evolution may be about to start, and closing the bag with B would stop it
                         g = wait(lambda s: [t for t in texts(s) if "evolv" in t], 4, ui.scan)
                         if g: return dict(outcome="event_started", text=g, said=said)
+                    if had - count() < times and count() and said and not said[-1].startswith("It won") and count() < left: left, chosen, again, t0 = count(), False, 0, time.time(); time.sleep(.2); continue      # the page is back and asks for the next one
                     break
                 if time.time() - chosen > 2 * (again + 1) and again < 3: again += 1; press("A", .1)      # the press came too early for the game
                 time.sleep(.2); continue
@@ -272,7 +275,7 @@ def use_item(name, slot=None):
         time.sleep(.2)
     after = G.party(); close_all()
     ch = [dict(slot=i + 1, name=a["name"], hp=[b["hp"], a["hp"]], level=[b["level"], a["level"]], **({"holds": N["items"][a["item"]] if a["item"] else None} if b.get("item") != a.get("item") else {})) for i, (b, a) in enumerate(zip(before, after)) if any(b.get(k) != a.get(k) for k in ("hp", "level", "pp", "moves", "item"))]
-    return dict(outcome="used" if ch or count() < had or any("no" not in m and "won" not in m for m in said) else "no_effect", said=said, changed=ch, left=count())
+    return dict(outcome="used" if ch or count() < had or any("no" not in m and "won" not in m for m in said) else "no_effect", said=said, changed=ch, left=count(), **({"used": had - count()} if times > 1 else {}))
 
 
 def teach(tm, slot, forget=None):
