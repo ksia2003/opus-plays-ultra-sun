@@ -298,14 +298,15 @@ def _advance(seconds, scenes):
     """Read on until something needs a decision or control is back."""
     log, last, quiet, same, t0, dex = [], None, 0, 0, time.time(), 0
     while time.time() - t0 < seconds:
-        if menu.rotom_face() and G.pos().any() and not G.windows():      # lit: no battle and no event. Seen first, since it is the quickest look and the usual end
+        w = G.windows()                              # a window of the field is up: no battle, and no control either. Every page passes here, so nothing else is asked first
+        if not w and menu.rotom_face() and G.pos().any():      # lit: no battle and no event. Seen first, since it is the quickest look and the usual end
             p = G.pos(); time.sleep(.2 if log else .9)      # when nothing has been said yet an event may only just be starting
             if menu.rotom_face() and not G.windows() and math.dist(G.pos(), p) < 1: _afoot(); return dict(outcome="can_walk", log=log)
-        if _fight():
+        if not w and _fight():
             r = fight._resolve(None, max(5, seconds - (time.time() - t0))); r.pop("asked", None); _note_wild(r.get("log"), r["outcome"] == "battle_over"); r["log"] = log + ([R.intro] if R.intro and R.intro not in r.get("log", []) else []) + r.get("log", []); R.intro = None
             if r["outcome"] == "your_turn": r["outcome"] = "battle"
             return r
-        w = G.windows(); scenes.look(len(log))
+        w = w or G.windows(); scenes.look(len(log))
         if not w: g.place = G.banner(True) or g.place
         if not w:
             quiet += 1

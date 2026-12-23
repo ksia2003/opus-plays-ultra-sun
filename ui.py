@@ -80,7 +80,7 @@ class Near:
         if self.span and self.n % 3:
             s = scan((self.span,))
             if s: return s
-        s = scan(self.ranges, sure=True)
+        s = scan(self.ranges, sure=sum(hi - lo for lo, hi in self.ranges) <= 1 << 23)      # a small stretch whole; a large one is read whole every other second (scan), and before every press
         if s:
             lo = min(min(i["root"], i["addr"]) for i in s) - 0x80000; hi = max(i["addr"] for i in s) + 0x80000
             r = next(r for r in self.ranges if r[0] <= s[0]["addr"] < r[1]); self.span = (max(r[0], lo) & ~0xFFFFF, min(r[1], (hi | 0xFFFFF) + 1))

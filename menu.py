@@ -241,11 +241,13 @@ def use_item(name, slot=None):
             if not _pick_bag_target(slot): close_all(); return dict(outcome="target_not_selected")
             chosen = time.time(); time.sleep(.6); continue
         if chosen or said:                          # a level from an item can start an evolution or a move choice: B would cancel it, A would pick
-            grown = [i["text"].replace("\n", " ") for i in ui.scan(sure=True) if re.search(r"evolv|wants to learn|Forget a move|Give up on", i["text"])]
+            grown = [i["text"].replace("\n", " ") for i in ui.scan() if re.search(r"evolv|wants to learn|Forget a move|Give up on", i["text"])]
             if grown: return dict(outcome="event_started", text=grown, said=said)
         msg = [i["text"].replace("\n", " ") for i in s if i["screen"] == "bottom" and i["x"] < 40 and i["y"] < 40 and "What do you" not in i["text"] and len(i["text"]) > 6]
         if msg:
             if msg[0] not in said: said.append(msg[0])
+            grown = (chosen or len(said) > 1) and [i["text"].replace("\n", " ") for i in ui.scan(sure=True) if re.search(r"evolv|wants to learn|Forget a move|Give up on", i["text"])]      # certain before A is pressed
+            if grown: return dict(outcome="event_started", text=grown, said=said)
             press("A", .1); time.sleep(.6); continue
         if (chosen or said or time.time() - t0 > 6) and in_field(): break
         if said and time.time() - t0 > 15: break
