@@ -52,7 +52,8 @@ r, a = cast([396, 346, 374, 420, 1994, 1700], out="battle", log=["A wild Magikar
 r, a = cast([396, 472, 288, 452, 501, 333], log=["Nothing seems to be biting..."]); assert r["outcome"] == "no_bite" and len(a) == 1, (r, a)
 r, a = cast([400] * 3 + [1400] * 3, log=["You reeled your line in too slow!"]); assert r["outcome"] == "too_late" and len(a) == 2, r
 r, a = cast([400], face=True); assert r["outcome"] == "no_fishing_spot_here", r
-im = Image.new("RGB", (960, 210), (40, 140, 130)); host.boot.strip = lambda a, b: im; assert whites() == 0; ImageDraw.Draw(im).rectangle((460, 70, 499, 109), fill=(240, 250, 250)); assert whites() == 1600
+for top in (20, 200):                         # over a head near the top, and over one in the middle
+    im = Image.new("RGB", (960, 576), (40, 140, 130)); host.boot.strip = lambda a, b: im.crop((0, a, 960, b)); assert whites() == 0; ImageDraw.Draw(im).rectangle((490, top, 529, top + 39), fill=(240, 250, 250)); assert whites() == 1600
 print("fishing ok")
 
 # the pages after an evolution outside a battle, as read on 12-23; not the team, not a trade

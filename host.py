@@ -199,8 +199,9 @@ def enter(id):
 
 
 def _balloon():
-    """How much white stands over our head: the balloon with the ! is nearly all white, and is up for half a second at this speed."""
-    r, g, b = boot.strip(130, 340).crop((440, 0, 520, 210)).split(); t = lambda c, k: c.point(lambda v: 255 * (v > k)); return ImageChops.multiply(ImageChops.multiply(t(r, 205), t(g, 220)), t(b, 220)).histogram()[255]
+    """How much white stands over our head: the balloon with the ! is nearly all white, and is up for a quarter of a second at this speed.
+    We do not always stand in the middle: where the camera looks down from the side our head is near the top (12-23, Route 13: 38 bites missed)."""
+    r, g, b = boot.strip(0, 340).crop((400, 0, 560, 340)).split(); t = lambda c, k: c.point(lambda v: 255 * (v > k)); return ImageChops.multiply(ImageChops.multiply(t(r, 205), t(g, 220)), t(b, 220)).histogram()[255]
 
 
 def fish():
