@@ -424,23 +424,29 @@ def _reds(boxes, k):
 
 
 def _pick(option):
-    """Move the arrow until it is seen to arrive at the option, then press A. The scene behind can be red too (a Center's counter stood behind "No" and passed for
-    the arrow, 12-23), but it does not move when a button is pressed. False when the list cannot be followed so."""
-    s = [i for i in ui.scan() if i["screen"] == "top"]; rows = []
+    """Move the arrow until the words beside it are the option's, then press A. The scene behind can be red too (a Center's counter stood behind "No" and passed for
+    the arrow, 12-23), but it does not move when a button is pressed. A long list shows four and rolls on under an arrow that stays where it is (12-24: "Zumongous Z-Noodles" ended on
+    "No thanks" below it), so the words are read again after every press. option: its place among those shown, or words that may stand further down. False when the list cannot be followed so."""
+    s = [i for i in ui.scan() if i["screen"] == "top"]; rows = []; want = R.options[option] if isinstance(option, int) else option
     for t in R.options:
         at = [i for i in s if i["text"].replace("\n", " ") == t and i["x"] > 200]
         if len(at) != 1: return False
         rows.append((at[0]["x"], at[0]["y"], at[0]["w"]))
     if len(rows) < 2 or [r[1] for r in rows] != sorted(r[1] for r in rows): return False
-    was, k = _beside(rows); a = _reds(was, k); pos = 0                         # a list opens on its first row
-    if option == 0 and a[0] > 12: boot.press("A", .1); time.sleep(.5); return True
-    for _ in range(10):
-        boot.press("DOWN", .1); time.sleep(.3); now, k = _beside(rows); b = _reds(now, k); d = [y - x for x, y in zip(a, b)]
-        moved = [n for n, (p, q) in enumerate(zip(was, now)) if sum(1 for u, v in zip(p, q) if max(abs(u[0] - v[0]), abs(u[1] - v[1]), abs(u[2] - v[2])) > 40) / k / k > 12]; was, a = now, b
-        if max(d) >= 12 and min(d) <= -12: pos = d.index(max(d))
-        elif len(moved) == 2 and pos in moved: pos = sum(moved) - pos          # on a red ground its colour says nothing, but it left one row and came to another
+
+    def words():
+        s = [i for i in ui.scan() if i["screen"] == "top" and i["x"] > 200]; return [next((i["text"].replace("\n", " ") for i in s if abs(i["y"] - y) <= 3), None) for _, y, _ in rows]
+    was, k = _beside(rows); a = _reds(was, k); pos = 0; sure = a[0] > 12; seen = words(); first = list(seen)      # a list opens on its first row
+    if sure and seen[0] == want: boot.press("A", .1); time.sleep(.5); return True
+    for n in range(10 if isinstance(option, int) else 24):
+        boot.press("DOWN", .1); time.sleep(.3); now, k = _beside(rows); b = _reds(now, k); d = [y - x for x, y in zip(a, b)]; new = words(); rolled = new != seen
+        moved = [n for n, (p, q) in enumerate(zip(was, now)) if sum(1 for u, v in zip(p, q) if max(abs(u[0] - v[0]), abs(u[1] - v[1]), abs(u[2] - v[2])) > 40) / k / k > 12]; was, a, seen = now, b, new
+        if max(d) >= 12 and min(d) <= -12: pos = d.index(max(d)); sure = True
+        elif rolled: pass                            # the words went by under it: the arrow is where it was
+        elif len(moved) == 2 and pos in moved: pos = sum(moved) - pos; sure = True      # on a red ground its colour says nothing, but it left one row and came to another
         else: continue                           # it did not move: the press was lost
-        if pos == option: boot.press("A", .1); time.sleep(.5); return True
+        if sure and seen[pos] == want: boot.press("A", .1); time.sleep(.5); return True
+        if not isinstance(option, int) and n > 4 and pos == 0 and seen == first: return False      # once round, and it was not there
     return False
 
 
@@ -450,6 +456,7 @@ def choose(option):
     if len(w) > 1 and _list(w): R.options = _list(w)
     if isinstance(option, str):
         k = [i for i, t in enumerate(R.options) if t.lower() == option.lower()] or [i for i, t in enumerate(R.options) if option.lower() in t.lower()]
+        if not k and len(R.options) >= 4 and _pick(option): return dict(outcome="chosen", option=option)      # further down in a list that shows only a part of itself
         if not k: return dict(outcome="no_such_option", options=R.options)
         option = k[0]
     if R.options and not 0 <= option < len(R.options): return dict(outcome="no_such_option", options=R.options)

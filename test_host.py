@@ -156,6 +156,23 @@ def carpet(ground, want):
     assert host._pick(want) and st["got"] == want and st["n"] == want, (ground, want, st)
 for ground in ((212, 84, 24), (224, 88, 28), (60, 120, 60), (200, 40, 45), (240, 235, 220)):
     for want in range(3): carpet(ground, want)
+# a list that shows four of its six: the arrow stops at the third row and the words roll on under it
+def rolling(want, opts=("Normal Z-Noodles", "Large Z-Noodles", "Extra-Large Z-Noodles", "Zumongous Z-Noodles", "Half a bowl", "No thanks"), lost=(), ground=(60, 120, 60)):
+    st = dict(at=0, top=0, got=None, n=0); ys = [65, 85, 105, 125]
+    def screens():
+        im = Im.new("RGB", (400, 240), ground); d = Dr.Draw(im); d.rectangle((280, 55, 390, 135), fill=(208, 240, 224)); y = ys[st["at"] - st["top"]]; d.polygon([(256, y - 7), (274, y), (256, y + 7)], fill=(240, 130, 130)); d.polygon([(258, y), (270, y), (258, y + 5)], fill=(214, 30, 52)); return im, None
+    def press(b, h=0):
+        st["n"] += 1
+        if b == "A": st["got"] = opts[st["at"]]; return
+        if st["n"] in lost: return
+        st["at"] = (st["at"] + 1) % len(opts); st["top"] = 0 if st["at"] == 0 else min(max(st["top"], st["at"] - 2), len(opts) - 4)
+    host.boot.screens = screens; host.boot.press = press; ui.scan = lambda *a, **k: [dict(text=t, x=300, y=y, w=90, h=16, screen="top") for t, y in zip(opts[st["top"]:st["top"] + 4], ys)] + [dict(text="$ 351,652", x=344, y=14, w=60, h=16, screen="top")]
+    host.G.windows = lambda *a, **k: [["What will it be?"], list(opts[st["top"]:st["top"] + 4])]; host.time = type("T", (), dict(time=staticmethod(lambda: 0), sleep=staticmethod(lambda x: None))); r = host.choose(want); return r["outcome"], st["got"]
+for lost in ((), (2,), (1, 4)):
+    for want in ("Normal Z-Noodles", "Large Z-Noodles", "Extra-Large Z-Noodles", "Zumongous Z-Noodles", "Half a bowl", "No thanks"): assert rolling(want, lost=lost) == ("chosen", want), (want, lost, rolling(want, lost=lost))
+    assert rolling(3, lost=lost) == ("chosen", "Zumongous Z-Noodles")
+assert rolling("Pizza") == ("no_such_option", None), rolling("Pizza")
+print("rolling list ok")
 print("arrow on a carpet ok")
 
 # the question about a catch stands as a caption, with its answers on the lower screen, once they are up (12-23: Relic, Castello, Arachne)
