@@ -365,7 +365,7 @@ class Game:
                 m = CAM.read()
                 if m is None: inp(); time.sleep(.25); m = CAM.get()
                 if m is None: return "message_opened" if windows() else "scene_started"
-                if np.linalg.norm(p - last) > 900: inp(); return "new_area"
+                if p.any() and self.foot is not None and np.linalg.norm(p - self.foot) > 900: inp(); return "new_area"      # from one look to the next, not over .4 s: running at this speed covers more than that
                 dx, dz = (w[0]-p[0]) / d, (w[2]-p[2]) / d; fx, fz = -m[2, 0], -m[2, 2]; n = math.hypot(fx, fz)
                 self.aim = (dx, dz); inp(self.hold or (("B",) if self.run and d + rest[k] > 260 else ()), cp=(int((dx*m[0, 0] + dz*m[0, 2]) * 0x9A), int((dx*fx + dz*fz) / n * 0x9A))); time.sleep(.02)
                 if time.time() - last_t > .4:

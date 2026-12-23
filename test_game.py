@@ -110,3 +110,10 @@ def walk(btn=(), touch=None, cp=None): held.append((tuple(btn), W2["p"][0])); W2
 G.inp = walk; assert g.follow([(0, 0, 0), (1000, 0, 0)], 60) == "arrived" and held[0][0] == ("B",) and all(not b for b, x in held if x > 760), held[:3] + held[-3:]
 W2["p"] = np.array([0., 0., 0.]); held.clear(); g.run = False; g.follow([(0, 0, 0), (1000, 0, 0)], 60); assert not any(b for b, _ in held)
 print("running ok")
+# running fast is not a new place; being somewhere else from one look to the next is
+W2["p"] = np.array([0., 0., 0.]); g.run = True; g.foot = None; step = [180.]
+def dash(btn=(), touch=None, cp=None):
+    if cp: W2["p"] = W2["p"] + np.array([min(step[0], max(12., 3000 - W2["p"][0])), 0, 0])
+G.inp = dash; assert g.follow([(0, 0, 0), (3000, 0, 0)], 60) == "arrived", W2
+W2["p"] = np.array([0., 0., 0.]); g.foot = None; step[0] = 1500.; assert g.follow([(0, 0, 0), (9000, 0, 0)], 60) == "new_area"
+print("fast running ok")
