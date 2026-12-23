@@ -1,5 +1,5 @@
 """Pokemon Center and shop as single commands. Stand inside the building."""
-import struct
+import re, struct
 from boot import time
 import game as G, menu, pcbox, ui
 from addr import A
@@ -60,10 +60,10 @@ def _until(f, tmax=4):
 
 def _line(tmax=6):
     """The clerk's line once it has finished typing out."""
-    t0, last = time.time(), None
+    t0, last, same = time.time(), None, 0
     while time.time() - t0 < tmax:
-        s = WIN(); t = _said(s)
-        if t and not ready_now(s) and t == last and t[-1] in ".?!": return t
+        s = WIN(); t = _said(s); same = same + 1 if t == last else 0
+        if t and not ready_now(s) and t[-1] in ".?!" and same >= (4 if t[-1] == "?" and not _asks(t) and "how many" not in t.lower() else 1): return t      # "No. 047, Low Sweep?" has a second half
         last = t; time.sleep(.25)
     return last
 
@@ -121,6 +121,11 @@ def _set_quantity(n):
     return _quantity()
 
 
+def _asks(t):
+    """Yes or No is open: "... Is that OK?" or, for a machine, "... That will be $10,000. OK?"."""
+    return bool(re.search(r"OK\?\s*$", t or ""))
+
+
 def shop(clerk=None, buy=None):
     """Without buy: the full price list. buy = [("Potion", 5), ...] purchases them in one visit. The clerk of a Pokemon Center needs no id."""
     if isinstance(clerk, (list, tuple)): clerk, buy = None, clerk
@@ -143,21 +148,23 @@ def shop(clerk=None, buy=None):
     at, done = 0, []
     for name, n in buy:
         if name not in names(): done.append(dict(item=name, outcome="not_sold_here")); continue
-        for _ in range(4):
-            if ready(): break
-            press("B", .08)
-        k = names().index(name)
-        for _ in range(abs(k - at)): press("DOWN" if k > at else "UP", .06); time.sleep(.11)
-        at = k; time.sleep(.2); before = _purse(); press("A", .1)
-        said = _line()
-        direct = bool(said and "Is that OK" in said)            # room for exactly one: the shop skips the quantity question
+        k = names().index(name); mine = name[:max(4, len(name) - 1)]
+        for _ in range(4):                               # nothing is bought before the clerk has said its name: a press can count twice at this speed (12-23: Steel Wing for Low Sweep)
+            for _ in range(4):
+                if ready(): break
+                press("B", .08)
+            for _ in range(abs(k - at)): press("DOWN" if k > at else "UP", .06); time.sleep(.11)
+            time.sleep(.2); before = _purse(); press("A", .1); said = _line() or ""; at = k
+            if mine in said or not said or not (_asks(said) or "how many" in said.lower()): break
+            at = max((i for i, m in enumerate(names()) if m in said), key=lambda i: len(names()[i]), default=k); press("B", .1); time.sleep(.6)      # the arrow stands on another one
+        direct = bool(_asks(said))                       # no question how many: a machine, or room for exactly one
+        if mine not in said and (direct or "how many" in said.lower()): done.append(dict(item=name, outcome="wrong_row", said=said)); continue
         if direct and n > 1: press("B", .1); time.sleep(.6); done.append(dict(item=name, outcome="limit", most=1)); continue
-        if not direct and (not said or "how many" not in said.lower()): press("A", .1); time.sleep(.5); done.append(dict(item=name, outcome="refused", said=said)); continue
-        if name[:max(4, len(name) - 1)] not in said: press("B", .1); time.sleep(.5); done.append(dict(item=name, outcome="wrong_row", said=said)); continue
+        if not direct and "how many" not in said.lower(): press("B", .1); time.sleep(.5); done.append(dict(item=name, outcome="refused", said=said)); continue
         have = 1 if direct else _set_quantity(n)
         if have != n: press("B", .1); time.sleep(.6); done.append(dict(item=name, outcome="limit", most=have)); continue
         if direct: ok = said
-        else: press("A", .1); ok = _until(lambda s: _said(s) if "Is that OK" in _said(s) else None)
+        else: press("A", .1); ok = _until(lambda s: _said(s) if _asks(_said(s)) else None)
         time.sleep(.3); press("A", .1); time.sleep(.5); extra = []
         for _ in range(10):
             s = WIN(); t = _said(s)
