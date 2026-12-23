@@ -37,6 +37,7 @@ def say(name, args, result=None, team=(), place=None):
     if name == "move": return dict(k="battle", t=str(a[0]) if a else "Attack", d=_best([x for x in log if not re.search(r" used ", x)] or log))
     if name == "switch": return dict(k="switch", t=f"{who(a[0]) or 'Another'}, go!" if a else "Switching", d=_best(log) if log else "")
     if name == "ball": return dict(k="ball", t=f"Throwing a {a[0] if a else 'Poké Ball'}", d=_short(r.get("why", "")) if o == "refused" else _best(log))
+    if name == "take_held": return dict(k="item", t="Taking back an item", d=str(r.get("item", "")) if o == "taken" else "")
     if name in ("item", "use_item", "give_item", "teach"):
         w = who(a[1]) if len(a) > 1 else ""; c = (r.get("changed") or [{}])[0]; d = ""
         if c.get("hp") and c["hp"][0] != c["hp"][1]: d = f"HP {c['hp'][0]} → {c['hp'][1]}"

@@ -324,6 +324,29 @@ def give_item(name, slot):
 def _slot_at(n): return (80, 40 + 62 * ((n - 1) // 2)) if n % 2 else (245, 58 + 62 * ((n - 1) // 2))
 
 
+def take_held(slot):
+    """What a team member holds goes back into the bag."""
+    p = G.party()
+    if not isinstance(slot, int) or not 1 <= slot <= len(p): return dict(outcome="no_such_slot", party=[m["name"] for m in p])
+    if not p[slot - 1]["item"]: return dict(outcome="holds_nothing", name=p[slot - 1]["name"])
+    held = N["items"][p[slot - 1]["item"]]
+    if not open_tile("pokemon", lambda s: ui.find("Held Item", s)): return dict(outcome="party_did_not_open")
+    time.sleep(.8); entry = lambda word: lambda s: next(((i["x"], i["y"]) for i in s if i["screen"] == "bottom" and i["x"] > 290 and i["y"] < 222 and i["text"] == word), None)      # the "Held Item" along the foot is another button
+    spot = _slot_at(slot)
+    for word in ("Held Item", "Take"):               # touch the card, then what its own little menu offers; a touch can be lost
+        for _ in range(3):
+            ui.tap(*spot); q = wait(entry(word), 1.5)
+            if q: break
+        else: close_all(); return dict(outcome="menu_did_not_answer", missing=word)
+        spot = q
+    for _ in range(3):
+        ui.tap(*spot); time.sleep(.6)
+        if not G.party()[slot - 1]["item"] or not entry("Take")(look()): break
+    said = [" ".join(i["text"].replace("\n", " ") for i in look() if i["screen"] == "bottom" and i["x"] < 40 and i["y"] < 60 and len(i["text"]) > 6)]
+    press("A", .1); time.sleep(.5); close_all(); time.sleep(.3); left = G.party()[slot - 1]["item"]
+    return dict(outcome="taken" if not left else "not_taken", item=held, said=[t for t in said if t])
+
+
 def swap_party(a, b):
     """The party screen takes a card dragged onto another; the new order is in memory once the screen is closed."""
     p = [m["name"] for m in G.party()]

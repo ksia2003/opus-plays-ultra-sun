@@ -507,7 +507,12 @@ def screen():
 def type_name(text):
     """Type into the game's name keyboard and confirm. It capitalises the first letter by itself."""
     if R.rules and any(m["name"] == str(text).strip().capitalize() for m in [*G.party(), *pcbox.boxed()]): return dict(outcome="refused", why=f"another one is already called {text}")
-    if not any("name?" in i["text"].lower() for i in ui.scan() if i["screen"] == "top"): return dict(outcome="no_name_keyboard")
+    for k in range(14):                              # it comes up a while after the Yes: twice the name was refused for that (12-23)
+        s = ui.scan(sure=k % 4 == 3)
+        if any("name?" in i["text"].lower() for i in s if i["screen"] == "top") and not any(i["text"] in ("Yes", "No") for i in s): break
+        time.sleep(.4)
+    else: return dict(outcome="no_name_keyboard")
+    if k: time.sleep(.5)
     keys = {c: (x0 + 20 * k, y) for row, x0, y in (("qwertyuiop", 40, 110), ("asdfghjkl", 50, 145), ("zxcvbnm", 60, 180)) for k, c in enumerate(row)}
     t = text.lower()
     if not t or any(c not in keys for c in t) or len(t) > 12: return dict(outcome="letters_only_up_to_12")
@@ -689,7 +694,7 @@ def use_item(name, slot=None):
 
 COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, enter=enter, report_problem=report_problem, roto_loto=roto_loto, fish=fish, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
                 move=_act(fight.move), switch=_act(fight.switch), item=_act(fight.item), ball=_act(fight.ball), run=_act(fight.run),
-                use_item=use_item, teach=menu.teach, give_item=menu.give_item, swap_party=menu.swap_party, ride=ride, fly=menu.fly, save_game=menu.save_game,
+                use_item=use_item, teach=menu.teach, give_item=menu.give_item, take_held=menu.take_held, swap_party=menu.swap_party, ride=ride, fly=menu.fly, save_game=menu.save_game,
                 heal=heal, shop=town.shop, pc=pc, boxes=boxes, bag=bag, party=party, note_write=note_write, story=story, ask_chat=ask_chat, strategy_time=strategy_time, plan_write=plan_write)
 QUIET = dict(where=where, note_read=note_read, plan_read=plan_read, stop=stop)
 

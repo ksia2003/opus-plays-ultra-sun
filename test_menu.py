@@ -132,6 +132,25 @@ def power(starts):
 r = power(True); assert r["outcome"] == "used" and "extra Exp" in r["said"][0] and r["left"] == 0 and clock[0] < 5, (r, clock)
 r = power(False); assert r["outcome"] == "no_effect" and r["left"] == 1, r
 print("rotom power ok")
+# taking back what somebody holds: the entry of its own little menu, not the button of the same name along the foot; touches get lost
+def take(slot, lost=0, held=True):
+    st = dict(page="party", n=0, item=[5, 0, 7, 9, 3, 4], taps=[]); clock[0] = 0.0
+    if not held: st["item"][slot - 1] = 0
+    foot = [low("Pokémon", 153, 226), low("Held Item", 278, 226)]; side = lambda *t: [low(w, 300, 134 + 28 * k) for k, w in enumerate(t)]
+    menu.look = ui.scan = lambda *r, **k: (sleep(.02), foot + {"party": [], "one": side("Summary", "Restore", "Held Item", "Back"), "held": side("Use/Give", "Take", "Move", "Back"), "said": [low("You received the thing", 20, 20)]}[st["page"]])[1]
+    def tap(x, y):
+        st["n"] += 1; st["taps"].append((x, y))
+        if st["n"] <= lost: return
+        if st["page"] == "party" and (x, y) == menu._slot_at(slot): st["page"] = "one"
+        elif st["page"] == "one" and (x, y) == (300, 190): st["page"] = "held"
+        elif st["page"] == "held" and (x, y) == (300, 162): st["page"] = "said"; st["item"][slot - 1] = 0
+    ui.tap = tap; menu.open_tile = lambda n, r: True; menu.press = lambda b, h=0: st.update(page="party"); menu.close_all = lambda: True
+    G.party = lambda: [dict(name=f"P{k}", item=i) for k, i in enumerate(st["item"])]; return menu.take_held(slot), st
+for slot in (1, 3, 4, 6):
+    for lost in (0, 1, 2): r, st = take(slot, lost); assert r["outcome"] == "taken" and r["item"], (slot, lost, r, st)
+r, st = take(4, 9); assert r["outcome"] == "menu_did_not_answer" and st["page"] == "party", r
+assert take(2)[0]["outcome"] == "holds_nothing" and take(8 - 1)[0]["outcome"] == "no_such_slot"
+print("taking back ok")
 # a trainer has walked up: no menu is opened, nothing is touched
 import importlib; importlib.reload(menu); hit = []; ck = [0.0]; menu.time = type("T", (), dict(time=staticmethod(lambda: ck[0]), sleep=staticmethod(lambda x: ck.__setitem__(0, ck[0] + x))))
 menu.press = lambda b, h=0: hit.append(b); ui.tap = lambda x, y: hit.append((x, y)); menu.tiles_open = lambda: False; menu.in_field = lambda: False; G.afoot = lambda: False; G.battle = lambda: dict(menu="command"); ui.scan = lambda *a, **k: [dict(text="Archen", x=308, y=12, screen="top", w=60, h=16)]

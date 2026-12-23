@@ -61,6 +61,19 @@ class Walk(G.Game):
 def walk(rock, to=(1800, 200)):
     w = Walk(rock); G.pos = lambda: w.at.copy(); G.actors = lambda p=None: []; r = w.go(*to); return r["outcome"], w.tries
 assert walk([]) == ("arrived", 1) and walk([(1000, 200, 60)])[0] == "arrived" and walk([(1000, 200, 60)])[1] in (3, 5, 7), walk([(1000, 200, 60)])
+# a door one walks into on the straight way is passed at a distance; when it is the only way, or the goal, it is walked through
+real_doors = G.doors
+def past(at, to=(1800, 200), press=False, ground=None):
+    G.doors = lambda: [dict(id=0, press=press, at=at)]; w = Walk([]); w.ground = ground or w.ground; G.pos = lambda: w.at.copy(); G.actors = lambda p=None: []; near = [9e9]; step = w.follow
+    def follow(pts, tmax=40):
+        for u, v in zip(pts, pts[1:]): near[0] = min(near[0], *(np.hypot(u[0] + (v[0] - u[0]) * t - at[0], u[2] + (v[2] - u[2]) * t - at[2]) for t in np.linspace(0, 1, 60)))
+        return step(pts, tmax)
+    w.follow = follow; r = w.go(*to); return r["outcome"], near[0]
+o, d = past((1000., 0., 200.)); assert o == "arrived" and d > 60, (o, d)
+o, d = past((1000., 0., 200.), press=True); assert o == "arrived" and d < 60, (o, d)
+o, d = past((1700., 0., 200.)); assert o == "arrived", (o, d)
+o, d = past((1000., 0., 200.), ground=G.Ground(mesh(0, 2000, 140, 260))); assert o == "arrived" and d < 60, (o, d)
+G.doors = real_doors
 class Met(Walk):
     def follow(self, pts, tmax=40): r = super().follow(pts, tmax); return "message_opened" if self.tries == 2 else r      # someone speaks to us as we step back
 w = Met([(1000, 200, 60)]); G.pos = lambda: w.at.copy(); assert w.go(1800, 200)["outcome"] == "message_opened"

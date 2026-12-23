@@ -406,8 +406,10 @@ class Game:
         inp(); time.sleep(.12); return "arrived"
 
     def go(self, x, z, y=None, skip=None):
-        self.refresh(); p = pos(); q = np.array([x, p[1] if y is None else y, z], float)
-        pts, ok = self.ground.path(p, q, [f for i, f in actors(p) if i != skip])
+        self.refresh(); p = pos(); q = np.array([x, p[1] if y is None else y, z], float); people = [f for i, f in actors(p) if i != skip]
+        mouths = [np.array(d["at"], float) for d in doors() if not d["press"] and math.hypot(d["at"][0] - x, d["at"][2] - z) > 260 and 150 < math.hypot(d["at"][0] - p[0], d["at"][2] - p[2]) < 20000]      # a door one walks into is not to be brushed by on the way to somewhere else (12-23: twice into the Fossil park)
+        pts, ok = self.ground.path(p, q, people + mouths)
+        if mouths and not ok: pts, ok = self.ground.path(p, q, people)
         if not ok and math.hypot(x - p[0], z - p[2]) > 1000 and (g := self.ground.with_memory(self.known.get(self.map, {}), p)):      # no way over the ground that is loaded: try with what we have walked past before
             more, ok2 = g.path(p, q, [f for i, f in actors(p) if i != skip], 3500)
             if ok2: pts, ok = more, True
