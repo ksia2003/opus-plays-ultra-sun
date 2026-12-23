@@ -409,12 +409,15 @@ class Game:
         if f is None: return dict(outcome="no_such_person")
         r = self.go(f[0], f[2], f[1], skip=i)
         if r["outcome"] in ("message_opened", "scene_started", "new_area"): return dict(outcome=r["outcome"], text=self.dialog())      # something came up on the way
-        p = pos(); d = math.hypot(f[0]-p[0], f[2]-p[2])
-        w = self.follow([p, f], 3) if d > 25 else None
-        if w in EVENT: return dict(outcome=w, text=self.dialog())
-        for _ in range(2):
+        seen = time.time()
+        for k in range(7):                           # a swimmer or a passer-by has moved on meanwhile: go after where they are now (12-23: five times nobody answered)
+            was = f; f = dict(actors()).get(i, f); moving = math.dist(was, f) > 30; p = pos(); d = math.hypot(f[0]-p[0], f[2]-p[2]); now = time.time()
+            if k > 1 and not moving: break
+            to = np.asarray(f) + (np.asarray(f) - was) / max(now - seen, .2) * min(.6, d / 900) if moving and k else f; seen = now      # a little ahead of someone who swims on
+            w = self.follow([p, to], 3 if k == 0 else 1.5) if d > 25 else None
+            if w in EVENT: return dict(outcome=w, text=self.dialog())
             press("A", .1); t0 = time.time(); t = []
-            while not t and time.time() - t0 < 1.6: time.sleep(.15); t = self.dialog()
+            while not t and time.time() - t0 < (.6 if moving else 1.6): time.sleep(.15); t = self.dialog()
             if t: break
         return dict(outcome="talking" if t else "no_reply", walked=r["outcome"], text=t)
 

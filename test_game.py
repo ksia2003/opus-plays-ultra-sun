@@ -79,3 +79,18 @@ def enter(i, **k): W.clear(); W.update(win=[], pos=(3800, 4, 1900), cam=1, a=0, 
 assert enter(1, opens=1) == ("new_area", 1) and enter(1, opens=3) == ("new_area", 3) and enter(1) == ("door_did_not_open", 3)
 assert enter(1, talk=True) == ("message_opened", 0) and enter(0, walks=(24398, -996, 20784)) == ("new_area", 0) and enter(0) == ("door_did_not_open", 3) and enter(0, opens=1) == ("new_area", 1) and enter(9)[0] == "no_such_door"
 print("map ok")
+# talking to somebody who keeps moving: gone after, not spoken to where they were; one who stands is tried twice, as before
+import math as m_
+def chat(step, reach=130, tries=60):
+    st = dict(t=0.0, me=np.array([0., 0., 0.]), n=0); at = lambda: np.array([900. + step * (1 - abs(1 - (st["t"] / 2.5) % 2)), 0., 0.])
+    class T: time = staticmethod(lambda: st["t"]); sleep = staticmethod(lambda x: st.__setitem__("t", st["t"] + x))
+    g = object.__new__(G.Game); old = G.time, G.actors, G.pos, G.press
+    def go(x, z, y=None, skip=None): st["t"] += 2; st["me"] = np.array([x - 60., 0., z]); return dict(outcome="arrived")
+    def follow(path, tmax=3): st["t"] += min(tmax, .5); d = path[1] - st["me"]; n = np.linalg.norm(d); st["me"] = st["me"] + d * min(1, max(0, n - 60) / n) if n else st["me"]
+    def press(b, h=0): st["n"] += 1; st["heard"] = np.linalg.norm(at() - st["me"]) < reach
+    g.go, g.follow, g.dialog = go, follow, lambda: ["Hi!"] if st.get("heard") else []; G.time, G.actors, G.pos, G.press = T, lambda: [(7, at())], lambda: st["me"].copy(), press
+    try: return g.talk(7)["outcome"], st["n"]
+    finally: G.time, G.actors, G.pos, G.press = old
+assert chat(0) == ("talking", 1) and chat(0, reach=-1) == ("no_reply", 2), (chat(0), chat(0, reach=-1))
+assert chat(500)[0] == "talking" and chat(1200)[0] == "talking", (chat(500), chat(1200))
+print("moving people ok")
