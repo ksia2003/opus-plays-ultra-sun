@@ -80,3 +80,13 @@ seen = []; host.R.rules = type("Ru", (), dict(battle=None, meet=lambda s, *a: se
 host.G.mon = lambda b: dict(species=767, key=5); host.boot.rd = lambda a, n: b""; host.menu.bag = lambda: dict(items=[("Quick Ball", 3)], z=[]); host._place = lambda: "Route 8"; host._begin(); assert seen and seen[0][:3] == ("Route 8", "Wimpod", 5), seen
 host.R.rules = None; host.R.wild = False
 print("first ball ok")
+# nobody saw the battle begin: its end still says it was a wild one
+import nuzlocke, tempfile, os as os_
+def after(log, places=None, facing=None):
+    ru = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); ru.places.update(places or {}); host.R.rules, host.R.boss, host.R.facing = ru, False, facing; host.G.mon = lambda b: None; host.boot.rd = lambda a, n: b""; host.menu.bag = lambda: dict(items=[], z=[("Grassium Z", 1)]); host._place = lambda: "Lush Jungle"; host._late(log); return ru.places.get("Lush Jungle")
+assert after(["Herta used a Quick Ball.", "Gotcha!", "Steenee was caught!"]) == dict(species="Steenee", key="?Steenee", end="caught")
+assert after(["Cha used Wing Attack!", "The wild Fomantis fainted!"])["end"] == "gone" and after(["You got away safely!"], facing="Comfey") == dict(species="Comfey", key="?Comfey", end="gone")
+assert after(["The opposing Natu fainted!", "You defeated Golfer Maile!"]) is None and after(["Steenee was caught!"], dict([("Lush Jungle", dict(species="A", key="1", end="gone"))]))["species"] == "A"
+host.R.rules = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); host.R.rules.places["Lush Jungle"] = dict(species="Steenee", key="?Steenee", end="caught"); host.R.wild = False; host._begin = lambda: None; host._fight = lambda: dict(foes=[dict(name="Fomantis")]); host.fight._records = lambda: {}; host.G.party = lambda: []
+assert "first" in host._forbidden("ball", ("Quick Ball",)); host.R.rules = None
+print("late rules ok")

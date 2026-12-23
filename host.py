@@ -25,7 +25,7 @@ class Stop(BaseException):
 
 
 class Run:
-    deadline = None; thread = None; log = []; images = []; acted = False; wild = False; boss = False; options = []; intro = None; rules = None; sheet = None; known = None; due = []; filed = None; ask = None; dark = None; mount = None
+    deadline = None; thread = None; log = []; images = []; acted = False; wild = False; boss = False; options = []; intro = None; rules = None; sheet = None; known = None; due = []; filed = None; ask = None; dark = None; mount = None; facing = None
 
 
 R = Run()
@@ -83,6 +83,7 @@ def _fight():
     """The battle in front of us, or None. The records outlive the battle, so something must also be on screen."""
     b = fight.state()
     if b and b["message"]: _heard(b["message"])
+    if b and b["foes"]: R.facing = b["foes"][0]["name"]
     if b and b["foes"] and not R.wild: R.wild = _is_wild(b)
     return b if b and (b["foes"] or b["mine"] or b["message"] or b["menu"]) else None
 
@@ -99,10 +100,21 @@ def _heard(line):
 
 def _note_wild(log, over=False):
     if any(re.search(r"\bTotem\b|aura flared to life", t) for t in log or []): R.boss = True
-    if over: R.wild = R.boss = False; _end(); return              # the next battle is a trainer's until its first line says otherwise
+    if over: _late(log); R.wild = R.boss = False; _end(); return              # the next battle is a trainer's until its first line says otherwise
     for t in log or []:
         if re.search(r"\bwild\b", t, re.I): R.wild = True
         if re.search(r"challeng|would like to battle|sent out", t, re.I) and not re.search(r"\bwild\b", t, re.I): R.wild = False
+
+
+def _late(log):
+    """The end of a battle tells for certain that it was a wild one. When nobody saw it begin (a species never met before is announced by Rotom instead of
+    "A wild ... appeared!", 12-23: Wimpod, Steenee), the place is written down now."""
+    if not R.rules or R.rules.battle or not _place(): return
+    t = "\n".join(log or []); c = re.search(r"^(.+?) was caught!", t, re.M); m = c or re.search(r"The wild (.+?) fainted!", t) or "got away safely" in t.lower() and R.facing and re.match("(.+)", R.facing)
+    if not m or m[1] not in N["species"]: return
+    n = N["species"].index(m[1]); foe = G.mon(boot.rd(FOE, 0x1E4)); key = foe["key"] if foe and foe["species"] == n else f"?{m[1]}"
+    if c: R.rules.caught(_place(), m[1], key); return
+    z = {k for k, _ in menu.bag()["z"]}; R.rules.meet(_place(), m[1], key, 1, n, R.boss or R.rules.closed_at(_place(), z)); R.rules.over(False)
 
 
 def _nowhere(r):
@@ -525,6 +537,10 @@ def _forbidden(name, a):
         _begin(); b = _fight() or {}; first = fight._records().get(12)
         if R.wild and len(b.get("foes", ())) > 1: return "no ball can be thrown while two of them stand"
         if R.wild and first and first["hp"] == 0: return "the one you met first is gone; the one it called for help is not this place's catch"
+        if not R.rules.battle and _place() and b.get("foes"):      # not known to be wild yet: the rules hold all the same (against a trainer the game refuses the ball itself)
+            u = R.rules.places.get(str(_place())); z = {k for k, _ in menu.bag()["z"]}
+            if u and u["end"] != "open": return "only the first Pokemon met in each place may be caught, and this is not it"
+            if R.boss or R.rules.closed_at(_place(), z): return "the game lets nobody be caught during a trial, nor a totem ever; this battle does not use up the place"
         return R.rules.ball()
     if name == "move":                               # the game heals a lost team: the fallen may stand in front again, but not fight
         n = [m["name"] for m in (_fight() or {}).get("mine", ())]; m = next((m for m in p if n and m["name"] == n[0]), None)
@@ -537,8 +553,7 @@ def _act(f):
         if R.acted and (R.boss or not R.wild) and _fight(): raise Stop("your_turn")
         no = _forbidden(f.__name__, a or tuple(k.values()))
         if no: return dict(outcome="refused", why=no)
-        _begin(); R.acted = True; foe = G.mon(boot.rd(FOE, 0x1E4)) if R.rules and f.__name__ == "ball" else None; r = f(*a, **k)
-        if foe and any("was caught" in t for t in r.get("log") or []): R.rules.caught(_place(), N["species"][foe["species"]], foe["key"])
+        _begin(); R.acted = True; r = f(*a, **k)
         if R.rules and f.__name__ == "ball" and r["outcome"] == "no_balls_here": r = _no_ball(r, lambda: f(*a, **k))
         _note_wild(r.get("log"), r["outcome"] == "battle_over"); _tell(r.get("log")); return r
     w.__name__ = f.__name__; w.__doc__ = f.__doc__; return w
