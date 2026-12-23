@@ -104,16 +104,28 @@ assert ["Yes", "No"] in G.windows(sure=True) and 0x3277 in G.SEEN and ["Yes", "N
 G._whole[0] -= 5; reads.clear(); G.windows(); assert reads == [(0x32000000, 0x33000000)], reads
 print("windows ok")
 # on a long way B is held, and let go for the last steps
-W2 = dict(p=np.array([0., 0., 0.])); held = []; g = object.__new__(G.Game); g.foot = None; g.place = None
+W2 = dict(p=np.array([0., 5., 0.])); held = []; g = object.__new__(G.Game); g.foot = None; g.place = None
 G.pos = lambda: W2["p"].copy(); G.CAM.read = lambda: np.eye(3, 4); G.windows = lambda *a, **k: []; G.banner = lambda *a: None
 def walk(btn=(), touch=None, cp=None): held.append((tuple(btn), W2["p"][0])); W2["p"] = W2["p"] + np.array([40. if btn else 20., 0, 0]) * bool(cp)
 G.inp = walk; assert g.follow([(0, 0, 0), (1000, 0, 0)], 60) == "arrived" and held[0][0] == ("B",) and all(not b for b, x in held if x > 760), held[:3] + held[-3:]
-W2["p"] = np.array([0., 0., 0.]); held.clear(); g.run = False; g.follow([(0, 0, 0), (1000, 0, 0)], 60); assert not any(b for b, _ in held)
+W2["p"] = np.array([0., 5., 0.]); held.clear(); g.run = False; g.follow([(0, 0, 0), (1000, 0, 0)], 60); assert not any(b for b, _ in held)
 print("running ok")
 # running fast is not a new place; being somewhere else from one look to the next is
-W2["p"] = np.array([0., 0., 0.]); g.run = True; g.foot = None; step = [180.]
+W2["p"] = np.array([0., 5., 0.]); g.run = True; g.foot = None; step = [180.]
 def dash(btn=(), touch=None, cp=None):
     if cp: W2["p"] = W2["p"] + np.array([min(step[0], max(12., 3000 - W2["p"][0])), 0, 0])
 G.inp = dash; assert g.follow([(0, 0, 0), (3000, 0, 0)], 60) == "arrived", W2
-W2["p"] = np.array([0., 0., 0.]); g.foot = None; step[0] = 1500.; assert g.follow([(0, 0, 0), (9000, 0, 0)], 60) == "new_area"
+W2["p"] = np.array([0., 5., 0.]); g.foot = None; step[0] = 1500.; assert g.follow([(0, 0, 0), (9000, 0, 0)], 60) == "new_area"
 print("fast running ok")
+# a wild battle on the way to somebody: from then on nothing is pressed and nothing is steered (12-23: Sweet Scent chosen by talk())
+def ambush():
+    st = dict(t=0.0, a=0, me=np.array([100., 5., 100.])); old = G.time, G.actors, G.pos, G.press, G.CAM.read, G.CAM.get, G.windows, G.inp; sticks = []
+    class T: time = staticmethod(lambda: st["t"]); sleep = staticmethod(lambda x: st.__setitem__("t", st["t"] + x))
+    g = object.__new__(G.Game); g.foot = None; g.place = None; g.looks = 0; g.dialog = lambda: []
+    def go(x, z, y=None, skip=None): st["me"] = np.zeros(3); return dict(outcome="blocked", left=900)
+    g.go = go; G.time, G.actors, G.pos = T, lambda *a: [(10, np.array([900., 5., 100.]))], lambda: st["me"].copy(); G.press = lambda b, h=0: st.__setitem__("a", st["a"] + 1)
+    G.CAM.read = G.CAM.get = lambda *a: np.eye(3, 4); G.windows = lambda *a, **k: []; G.inp = lambda btn=(), touch=None, cp=None: cp and sticks.append(cp)      # a camera can be found in a battle too
+    try: r = g.talk(10); return r["outcome"], st["a"], len(sticks)
+    finally: G.time, G.actors, G.pos, G.press, G.CAM.read, G.CAM.get, G.windows, G.inp = old
+assert ambush() == ("scene_started", 0, 0), ambush()
+print("ambush ok")

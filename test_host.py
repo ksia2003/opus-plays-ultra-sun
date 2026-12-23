@@ -46,6 +46,7 @@ whites = host._balloon
 def cast(series, face=False, log=(), out="can_walk"):
     st = dict(k=0, a=[]); host.boot.press = lambda b, h=0: st["a"].append((b, st["k"])); host.menu.rotom_face = lambda: face; host.G.windows = lambda *a, **k: [["Nothing"]] if st["k"] >= len(series) else []
     def balloon(): st["k"] += 1; clock[0] += .1; return series[min(st["k"], len(series)) - 1]
+    host.G.afoot = lambda: True
     host._afoot, host._balloon, host.advance = lambda: None, balloon, lambda t: dict(outcome=out, log=list(log)); return host.fish(), st["a"]
 r, a = cast([396, 346, 374, 420, 1994, 1700], out="battle", log=["A wild Magikarp appeared!"]); assert r["outcome"] == "battle_started" and a == [("A", 0), ("A", 5)], (r, a)
 r, a = cast([396, 472, 288, 452, 501, 333], log=["Nothing seems to be biting..."]); assert r["outcome"] == "no_bite" and len(a) == 1, (r, a)

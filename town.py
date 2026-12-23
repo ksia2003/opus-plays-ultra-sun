@@ -79,6 +79,7 @@ def _at_counter(g):
     for _ in range(3):
         p = G.pos(); w = g.follow([p, (CLERK[0], p[1], CLERK[1])], .8)
         if w in G.EVENT: return dict(outcome=w, walked=w)
+        if not G.afoot(): return dict(outcome="scene_started")
         press("A", .1); t0 = time.time()
         while time.time() - t0 < 2:
             if G.windows(): return dict(outcome="talking")

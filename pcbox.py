@@ -29,7 +29,7 @@ def open_pc(g):
     nurse = [f for _, f in G.actors() if abs(f[0] - 2100) < 40 and abs(f[2] - 2100) < 40]
     if not nurse: return dict(outcome="no_pc_here")
     for x, z in (SPOT, (2248, 2220), (2275, 2206)):
-        g.go(x, z); inp(cp=(0, 0x9A)); _real.sleep(.035); inp(); time.sleep(.4); press("A", .1)
+        g.go(x, z); inp(cp=(0, 0x9A)); _real.sleep(.035); inp(); time.sleep(.4); G.afoot() and press("A", .1)
         t0 = time.time()
         while time.time() - t0 < 4:
             if _title(): time.sleep(.8); return None

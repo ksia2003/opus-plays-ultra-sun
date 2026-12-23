@@ -192,7 +192,9 @@ def _balloon():
 
 def fish():
     """Cast once at the fishing spot in front of us (its A mark is up) and reel in the moment something bites."""
-    _afoot(); boot.press("A"); t0 = time.time(); time.sleep(.6); seen, bite = [], False
+    _afoot()
+    if not G.afoot(): return dict(outcome="not_in_the_field")
+    boot.press("A"); t0 = time.time(); time.sleep(.6); seen, bite = [], False
     if menu.rotom_face() and not G.windows(): return dict(outcome="no_fishing_spot_here")
     while time.time() - t0 < 8:
         n = _balloon()

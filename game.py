@@ -230,6 +230,12 @@ def actors(p=None):
     return out
 
 
+def afoot():
+    """Do we still stand on the map? In a battle, and while one is coming up, the place reads 0,0,0. Asked before every A pressed out here: in a battle A is FIGHT and
+    then the first move (12-23: a Zubat came on the way to somebody, and A was pressed four times into it)."""
+    return bool(pos().any()) and bool(pos().any())
+
+
 EVENT = ("message_opened", "scene_started", "new_area")      # ways a walk ends that are not ours to press A at
 BALL = 0x1D                                  # the model of an item lying on the ground
 
@@ -358,7 +364,9 @@ class Game:
         for k, w in enumerate(way):
             r = 16 if k >= len(pts) - 2 else 45; prev = None
             while True:
-                p = pos(); d = math.hypot(w[0]-p[0], w[2]-p[2])
+                p = pos()
+                if not p.any() and not pos().any(): inp(); return "scene_started"      # a battle or a door has us: no more steering, the stick moves the cursor there
+                d = math.hypot(w[0]-p[0], w[2]-p[2])
                 if d < max(r, min(60, .6 * np.linalg.norm(p - prev)) if prev is not None else 0): break      # a fast game takes longer strides between two looks
                 prev = p
                 if p.any() and (self.foot is None or np.linalg.norm(p - self.foot) < 900): self.foot = p      # where we last stood before any jump
@@ -418,6 +426,7 @@ class Game:
             to = np.asarray(f) + (np.asarray(f) - was) / max(now - seen, .2) * min(.6, d / 900) if moving and k else f; seen = now      # a little ahead of someone who swims on
             w = self.follow([p, to], 3 if k == 0 else 1.5) if d > 25 else None
             if w in EVENT: return dict(outcome=w, text=self.dialog())
+            if not afoot(): return dict(outcome="scene_started", text=[])
             press("A", .1); t0 = time.time(); t = []
             while not t and time.time() - t0 < (.6 if moving else 1.6): time.sleep(.15); t = self.dialog()
             if t: break
@@ -434,6 +443,7 @@ class Game:
             if d > 400 or d > 130 and r["outcome"] == "closest_reachable": return dict(outcome="closest_reachable" if r["outcome"] == "arrived" else r["outcome"], left=round(d), pos=p.round().tolist())
             w = self.follow([p, f], .7) if d > 5 else None
             if w in EVENT: return dict(outcome=w)
+            if not afoot(): return dict(outcome="scene_started")
             press("A", .1); t0 = time.time()
             while time.time() - t0 < 1.5:
                 if windows(): return dict(outcome="talking")
@@ -462,7 +472,9 @@ class Game:
             old = p if p.any() else self.foot; w = now(old)
             if w: return dict(outcome=w)
             for ask in (d["press"], True):            # some openings listed as walk-in want A all the same (the caves of Melemele)
-                if ask: press("A", .1)
+                if ask:
+                    if not afoot(): return dict(outcome="scene_started", left=round(math.hypot(x - p[0], z - p[2])), pos=[0, 0, 0])
+                    press("A", .1)
                 t0 = time.time()
                 while time.time() - t0 < (2.5 if ask else 1.5):
                     w = now(old)
