@@ -156,7 +156,7 @@ def _afoot():
 def ride(name):
     """Mount a Ride Pokemon by part of its name; the same call dismounts."""
     r = menu.ride(name)
-    if r["outcome"] == "riding": who = r.pop("who", name).split()[0].lower(); R.mount = None if R.mount == who else who; g.run = not R.mount or R.mount == "lapras"      # B means something else to the others: Tauros charges, Stoutland searches
+    if r["outcome"] == "riding": who = r.pop("who", name).split()[0].lower(); R.mount = None if R.mount == who else who; g.run = not R.mount or R.mount == "lapras"; r.update({} if R.mount else dict(outcome="dismounted"))      # B means something else to the others: Tauros charges, Stoutland searches
     return r
 
 
@@ -510,6 +510,7 @@ def type_name(text):
     for k in range(14):                              # it comes up a while after the Yes: twice the name was refused for that (12-23)
         s = ui.scan(sure=k % 4 == 3)
         if any("name?" in i["text"].lower() for i in s if i["screen"] == "top") and len({i["text"].lower() for i in s if i["screen"] == "bottom" and len(i["text"]) == 1 and i["text"].isalpha()}) > 15: break      # its own letters are the sign; the Yes and No of the question before stay readable behind it
+        if k in (4, 9) and any("Would you like to give" in i["text"].replace("\n", " ") for i in s if i["screen"] == "top") and (y := [i for i in s if i["text"] == "Yes" and i["screen"] == "bottom"]): ui.tap(y[0]["x"], y[0]["y"])      # the question is still open: a name was given, so it is Yes
         time.sleep(.4)
     else: return dict(outcome="no_name_keyboard")
     if k: time.sleep(.5)

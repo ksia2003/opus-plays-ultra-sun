@@ -62,6 +62,17 @@ class Walk(G.Game):
 def walk(rock, to=(1800, 200)):
     w = Walk(rock); G.pos = lambda: w.at.copy(); G.actors = lambda p=None: []; r = w.go(*to); return r["outcome"], w.tries
 assert walk([]) == ("arrived", 1) and walk([(1000, 200, 60)])[0] == "arrived" and walk([(1000, 200, 60)])[1] in (3, 5, 7), walk([(1000, 200, 60)])
+# where we were held up once, the next walk goes round at once; with no other way it is tried again as before; another way of travelling does not count it
+w = Walk([(1000, 200, 60)]); G.pos = lambda: w.at.copy(); G.actors = lambda p=None: []; zn = G.zone_number; G.zone_number = lambda: 7; assert w.go(1800, 200)["outcome"] == "arrived" and w.tries > 1 and w.held_up
+w.tries = 0; r = w.go(200, 200); assert r["outcome"] == "arrived" and w.tries == 1, (r, w.tries)
+w.tries = 0; w.run = False; r = w.go(1800, 200); assert w.tries > 1, w.tries
+w = Walk([(1000, y, 80) for y in range(0, 1300, 60)]); G.pos = lambda: w.at.copy(); assert w.go(1800, 200)["outcome"] == "blocked" and w.go(1800, 200)["outcome"] == "blocked"
+G.zone_number = zn
+# a gap narrower than we like is still a way, when there is no other
+def gap(width):
+    a, b = 600 - width / 2, 600 + width / 2; walls = np.zeros(4, G.TRI); walls["v"] = [[[1000, 0, z0, 1], [1000, 200, z0, 1], [1000, 0, z1, 1]] for z0, z1 in ((-50, a), (b, 1250))] + [[[1000, 200, z0, 1], [1000, 200, z1, 1], [1000, 0, z1, 1]] for z0, z1 in ((-50, a), (b, 1250))]; walls["n"][:, 0] = 1
+    w = Walk([]); w.ground = G.Ground(mesh(0, 2000, 0, 1200) + G.MESH + struct.pack("<I", 4) + walls.tobytes()); w.at = np.array([200., 0, 600.]); G.pos = lambda: w.at.copy(); return w.go(1800, 600)["outcome"]
+assert [gap(x) for x in (200, 100, 60, 45, 8)] == ["arrived"] * 4 + ["closest_reachable"], [gap(x) for x in (200, 100, 60, 45, 8)]
 # a door one walks into on the straight way is passed at a distance; when it is the only way, or the goal, it is walked through
 real_doors = G.doors
 def past(at, to=(1800, 200), press=False, ground=None):

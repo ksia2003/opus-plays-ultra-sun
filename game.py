@@ -144,7 +144,7 @@ class Ground:
             y = ymid[i0:i1+1, j0:j1+1]; hit = (y1 > y + 8) & (y0 < y + 120); c = clear[i0:i1+1, j0:j1+1]; c[hit] = np.minimum(c[hit], dist[hit])
         return x0, z0, H, clear
 
-    def path(self, p, q, actors=(), pad=1500):
+    def path(self, p, q, actors=(), pad=1500, least=.75):
         """A* over the floor; returns (points, reached). Falls back to the closest reachable spot."""
         x0, z0, H, clear = self.grid(p, q, actors, pad); nx, nz = clear.shape
         def near(pt):
@@ -171,7 +171,7 @@ class Ground:
                     a, b = n[0] + di, n[1] + dj
                     if not (di or dj) or not (0 <= a < nx and 0 <= b < nz): continue
                     c = clear[a, b]
-                    if c < RADIUS * .75 and len(done) > 12: continue
+                    if c < RADIUS * least and len(done) > 12: continue
                     for L in (0, 1):
                         y = H[a, b, L]
                         if np.isnan(y) or abs(y - H[n]) > 45: continue
@@ -410,8 +410,14 @@ class Game:
         mouths = [np.array(d["at"], float) for d in doors() if not d["press"] and math.hypot(d["at"][0] - x, d["at"][2] - z) > 260 and 150 < math.hypot(d["at"][0] - p[0], d["at"][2] - p[2]) < 20000]      # a door one walks into is not to be brushed by on the way to somewhere else (12-23: twice into the Fossil park)
         pts, ok = self.ground.path(p, q, people + mouths)
         if mouths and not ok: pts, ok = self.ground.path(p, q, people)
+        if ok and (old := self._stuck_before(p, q)):      # not into the same unseen thing a second time (12-23, Route 12: ten walks to one spot), as long as there is another way
+            more, ok2 = self.ground.path(p, q, people + mouths + old)
+            if ok2: pts = more
         if not ok and math.hypot(x - p[0], z - p[2]) > 1000 and (g := self.ground.with_memory(self.known.get(self.map, {}), p)):      # no way over the ground that is loaded: try with what we have walked past before
             more, ok2 = g.path(p, q, [f for i, f in actors(p) if i != skip], 3500)
+            if ok2: pts, ok = more, True
+        if not ok:                                   # a gap narrower than we like to walk through is still a way (12-23, Route 12)
+            more, ok2 = self.ground.path(p, q, people, least=.35)
             if ok2: pts, ok = more, True
         if not pts: return dict(outcome="no_floor_here")
         r = self.follow(pts); e = pos(); snags, stuck = [], []
@@ -421,9 +427,16 @@ class Game:
             if w in EVENT or not e.any(): r = w if w in EVENT else "scene_started"; break
             more, way = self.ground.path(e, q, [f for i, f in actors(e) if i != skip] + snags)
             if len(more) < 2 or ok and not way: break
-            stuck.append(snags[-1]); pts = pts + more; r = self.follow(more); e = pos()
+            stuck.append(snags[-1]); self._remember_snag(snags[-1]); pts = pts + more; r = self.follow(more); e = pos()
             if r == "blocked" and len(stuck) > 1 and all(math.hypot(e[0] - s[0], e[2] - s[2]) < 200 for s in stuck): break      # twice round and still at the same spot: too narrow, not something to step past
         return dict(outcome=r if ok or r != "arrived" else "closest_reachable", left=round(math.hypot(x-e[0], z-e[2])), pos=e.round().tolist(), legs=len(pts) - 1)
+
+    def _remember_snag(self, at):
+        """Where something the plan does not show held us up: kept for ten minutes, for this map and this way of travelling."""
+        self.held_up = [h for h in getattr(self, "held_up", []) if time.time() - h[0] < 600][-30:] + [(time.time(), zone_number(), self.run, tuple(at))]
+
+    def _stuck_before(self, p, q):
+        z = zone_number(); return [np.array(a) for t, n, r, a in getattr(self, "held_up", []) if time.time() - t < 600 and n == z and r == self.run and math.hypot(a[0] - p[0], a[2] - p[2]) > 90 and math.hypot(a[0] - q[0], a[2] - q[2]) > 90]
 
     def walk_to(self, px, py):
         self.refresh(); m = CAM.get(self.data)

@@ -170,4 +170,7 @@ ui.scan = lambda *a, **k: [dict(text="Grimer’s nickname?", x=6, y=217, screen=
 r = host.type_name("Opal"); assert r["outcome"] == "typed" and len(keys) == 5 and keys[0] > 2.0, (r, keys)
 up[0] = 0; r = host.type_name("Opal"); assert r["outcome"] == "typed", r
 up[0] = 1e9; assert host.type_name("Opal")["outcome"] == "no_name_keyboard" and len(keys) == 10
+asked = dict(yes=0); kb = [dict(text=c, x=9, y=110, screen="bottom") for c in "QWERTYUIOPASDFGHJKLZXCVBNM"]; keys.clear()      # called while the question is still open (12-23: Bobbin, 70 s)
+ui.scan = lambda *a, **k: [dict(text="Would you like to give\nTogedemaru a nickname?" if not asked["yes"] else "Togedemaru’s nickname?", x=48, y=198, screen="top"), dict(text="Yes", x=159, y=90, screen="bottom")] + (kb if asked["yes"] else []); ui.tap = lambda x, y: asked.update(yes=1) if (x, y) == (159, 90) else keys.append(1)
+assert host.type_name("Bobbin")["outcome"] == "typed" and asked["yes"] and len(keys) == 7, (asked, keys)
 print("late keyboard ok")
