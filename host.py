@@ -114,7 +114,7 @@ def _late(log):
     if not m or m[1] not in N["species"]: return
     n = N["species"].index(m[1]); foe = G.mon(boot.rd(FOE, 0x1E4)); key = foe["key"] if foe and foe["species"] == n else f"?{m[1]}"
     if c: R.rules.caught(_place(), m[1], key); return
-    z = {k for k, _ in menu.bag()["z"]}; R.rules.meet(_place(), m[1], key, 1, n, R.boss or R.rules.closed_at(_place(), z)); R.rules.over(False)
+    _own(); z = {k for k, _ in menu.bag()["z"]}; R.rules.meet(_place(), m[1], key, 1, n, R.boss or R.rules.closed_at(_place(), z)); R.rules.over(False)
 
 
 def _nowhere(r):
@@ -518,7 +518,13 @@ def _begin():
     if R.rules and not R.rules.battle and not R.wild: _fight()      # a ball can be the very first thing done in a battle nobody has looked at yet (12-23: a Wimpod caught so was not written down)
     if not (R.rules and R.wild) or R.rules.battle: return
     m = G.mon(boot.rd(FOE, 0x1E4))
+    if m: _own()
     if m: R.rules.meet(_place(), N["species"][m["species"]], m["key"], sum(n for k, n in menu.bag()["items"] if "Ball" in k), m["species"], R.boss or R.rules.closed_at(_place(), {k for k, _ in menu.bag()["z"]}))
+
+
+def _own():
+    """What went to a box after its battle is ours too, and must be known before the next one is judged (12-23: a second Ditto used up Konikoni's chance)."""
+    with contextlib.suppress(TypeError): R.rules.see_boxed(pcbox.boxed())
 
 
 def _end():

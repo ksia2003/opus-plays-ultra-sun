@@ -77,7 +77,7 @@ host.G.windows = lambda *a, **k: []; host.menu.rotom_face = lambda *a: None; hos
 host.g = type("g", (), dict(place=None)); host.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); t = clock[0]; r = host._advance(150, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "other_screen" and clock[0] - t < 16, (r, clock[0] - t)
 print("plaza ok")
 # the first thing done in a battle is a ball: the look that tells it is wild comes first
-seen = []; host.R.rules = type("Ru", (), dict(battle=None, meet=lambda s, *a: seen.append(a), closed_at=lambda s, *a: False))(); host.R.wild = False; host._fight = lambda: setattr(host.R, "wild", True)
+seen = []; host.R.rules = type("Ru", (), dict(battle=None, meet=lambda s, *a: seen.append(a), closed_at=lambda s, *a: False, see_boxed=lambda s, b: None))(); host.pcbox.boxed = lambda: []; host.R.wild = False; host._fight = lambda: setattr(host.R, "wild", True)
 host.G.mon = lambda b: dict(species=767, key=5); host.boot.rd = lambda a, n: b""; host.menu.bag = lambda: dict(items=[("Quick Ball", 3)], z=[]); host._place = lambda: "Route 8"; host._begin(); assert seen and seen[0][:3] == ("Route 8", "Wimpod", 5), seen
 host.R.rules = None; host.R.wild = False
 print("first ball ok")
@@ -104,3 +104,8 @@ print("purse ok")
 pages[:] = [[["Echo has been registered."]], [["Where do you want to send Echo to?"]]]; st5["k"] = 0; clock[0] = 0.0; ui.scan = lambda *a, **k: [dict(text=t, x=159, y=57 + 40 * n, screen="bottom", w=120, h=16) for n, t in enumerate(["Add to your party", "Send to a Box", "See Echo’s summary"])] if st5["k"] == 1 else [dict(text="Zzt! Nice!", x=9, y=199, screen="bottom", w=120, h=16)]
 r = host._advance(20, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "question" and "Send to a Box" in r["text"] and st5["k"] == 1, (r, st5)
 print("send question ok")
+# a Ditto boxed a moment ago is owned: another one does not use up the next place
+ru = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); ru.armed = True; host.R.rules, host.R.wild, host.R.boss = ru, True, False; host.pcbox.boxed = lambda: [dict(key=9, name="Echo", species=132)]; host.G.mon = lambda b: dict(species=132, key=10); host.boot.rd = lambda a, n: b""
+host.menu.bag = lambda: dict(items=[("Quick Ball", 3)], z=[]); host._place = lambda: "Konikoni City"; host._begin(); assert "Konikoni City" not in ru.places and ru.battle["why"] == "already own one", (ru.places, ru.battle)
+ru.over(False); host.R.wild = False; host._late(["The wild Ditto fainted!"]); assert "Konikoni City" not in ru.places; host.R.rules = None
+print("boxed ones known ok")
