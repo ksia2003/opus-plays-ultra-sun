@@ -67,6 +67,7 @@ w = Walk([(1000, 200, 60)]); G.pos = lambda: w.at.copy(); G.actors = lambda p=No
 w.tries = 0; r = w.go(200, 200); assert r["outcome"] == "arrived" and w.tries == 1, (r, w.tries)
 w.tries = 0; w.run = False; r = w.go(1800, 200); assert w.tries > 1, w.tries
 w = Walk([(1000, y, 80) for y in range(0, 1300, 60)]); G.pos = lambda: w.at.copy(); assert w.go(1800, 200)["outcome"] == "blocked" and w.go(1800, 200)["outcome"] == "blocked"
+w = Walk([(1000, y, 60) for y in range(-40, 900, 40)]); G.pos = lambda: w.at.copy(); runs = [w.go(1800, 200)["outcome"] for _ in range(6)]; assert runs[-1] == "arrived" and "blocked" in runs, runs      # a long wall that is not on the plan: its end is found, piece by piece
 G.zone_number = zn
 # a gap narrower than we like is still a way, when there is no other
 def gap(width):

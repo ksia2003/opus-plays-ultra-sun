@@ -425,22 +425,24 @@ class Game:
             if ok2: pts, ok = more, True
         if not pts: return dict(outcome="no_floor_here")
         r = self.follow(pts); e = pos(); snags, stuck = [], []
-        while r == "blocked" and len(snags) < 3 and not self.hold and e.any() and math.hypot(x - e[0], z - e[2]) > 160:      # something the ground plan does not show: go round the spot. Close to the goal it is the goal itself, or a person, that stops us
-            snags.append((e[0] + 70 * self.aim[0], e[1], e[2] + 70 * self.aim[1])); a = self.aim
+        while r == "blocked" and len(snags) < 5 and not self.hold and e.any() and math.hypot(x - e[0], z - e[2]) > 160:      # something the ground plan does not show: go round the spot. Close to the goal it is the goal itself, or a person, that stops us
+            snags.append((e[0] + 70 * self.aim[0], e[1], e[2] + 70 * self.aim[1])); a = self.aim; self._remember_snag(snags[-1])      # every one, also the last: a wall the plan does not show is learned piece by piece (12-24, Ancient Poni Path)
             w = self.follow([e, (e[0] - 90 * a[0], e[1], e[2] - 90 * a[1])], 1); e = pos()      # a step back first: hard against it every way out is blocked too
             if w in EVENT or not e.any(): r = w if w in EVENT else "scene_started"; break
-            more, way = self.ground.path(e, q, [f for i, f in actors(e) if i != skip] + snags)
+            more, way = self.ground.path(e, q, [f for i, f in actors(e) if i != skip] + snags + self._stuck_before(e, q, 40))
+            if not way: more, way = self.ground.path(e, q, [f for i, f in actors(e) if i != skip] + snags)
             if len(more) < 2 or ok and not way: break
-            stuck.append(snags[-1]); self._remember_snag(snags[-1]); pts = pts + more; r = self.follow(more); e = pos()
+            stuck.append(snags[-1]); pts = pts + more; r = self.follow(more); e = pos()
             if r == "blocked" and len(stuck) > 1 and all(math.hypot(e[0] - s[0], e[2] - s[2]) < 200 for s in stuck): break      # twice round and still at the same spot: too narrow, not something to step past
+        if r == "blocked" and len(snags) == 5 and e.any() and getattr(self, "aim", None) and math.hypot(x - e[0], z - e[2]) > 160: self._remember_snag((e[0] + 70 * self.aim[0], e[1], e[2] + 70 * self.aim[1]))
         return dict(outcome=r if ok or r != "arrived" else "closest_reachable", left=round(math.hypot(x-e[0], z-e[2])), pos=e.round().tolist(), legs=len(pts) - 1)
 
     def _remember_snag(self, at):
         """Where something the plan does not show held us up: kept for ten minutes, for this map and this way of travelling."""
-        self.held_up = [h for h in getattr(self, "held_up", []) if time.time() - h[0] < 600][-30:] + [(time.time(), zone_number(), self.run, tuple(at))]
+        self.held_up = [h for h in getattr(self, "held_up", []) if time.time() - h[0] < 600][-60:] + [(time.time(), zone_number(), self.run, tuple(at))]
 
-    def _stuck_before(self, p, q):
-        z = zone_number(); return [np.array(a) for t, n, r, a in getattr(self, "held_up", []) if time.time() - t < 600 and n == z and r == self.run and math.hypot(a[0] - p[0], a[2] - p[2]) > 90 and math.hypot(a[0] - q[0], a[2] - q[2]) > 90]
+    def _stuck_before(self, p, q, near=90):
+        z = zone_number(); return [np.array(a) for t, n, r, a in getattr(self, "held_up", []) if time.time() - t < 600 and n == z and r == self.run and math.hypot(a[0] - p[0], a[2] - p[2]) > near and math.hypot(a[0] - q[0], a[2] - q[2]) > 90]
 
     def walk_to(self, px, py):
         self.refresh(); m = CAM.get(self.data)
