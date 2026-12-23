@@ -100,3 +100,7 @@ import importlib as il2; il2.reload(host); pages = [[["$ 105,140"], ["You receiv
 host.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); host.G.windows = lambda *a, **k: pages[st5["k"]] if st5["k"] < 2 else []; host.boot.press = lambda b, h=0: st5.__setitem__("k", st5["k"] + 1); host.menu.rotom_face = lambda *a: False
 r = host._advance(20, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "choice" and r["options"] == ["Yes", "No"] and r["question"] == "Buy it?" and r["log"] == ["You received $12,000!"], r
 print("purse ok")
+# where a catch goes is the player's to say: the answers are buttons on the lower screen
+pages[:] = [[["Echo has been registered."]], [["Where do you want to send Echo to?"]]]; st5["k"] = 0; clock[0] = 0.0; ui.scan = lambda *a, **k: [dict(text=t, x=159, y=57 + 40 * n, screen="bottom", w=120, h=16) for n, t in enumerate(["Add to your party", "Send to a Box", "See Echo’s summary"])] if st5["k"] == 1 else [dict(text="Zzt! Nice!", x=9, y=199, screen="bottom", w=120, h=16)]
+r = host._advance(20, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "question" and "Send to a Box" in r["text"] and st5["k"] == 1, (r, st5)
+print("send question ok")

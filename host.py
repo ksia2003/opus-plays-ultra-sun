@@ -362,6 +362,13 @@ def _advance(seconds, scenes):
         if w[0] != last: _add_line(log, w[0], last or []); last, same = w[0], 0
         else:
             same += 1
+        if w[0][-1].rstrip().endswith("?"):          # the answers may be buttons on the lower screen ("Where do you want to send Echo to?"): A would take the first
+            for _ in range(3):                       # they come up a moment after the words
+                t = [i["text"].replace("\n", " ") for i in ui.scan() if i["screen"] == "bottom"]
+                if len(t) > 1: break
+                time.sleep(.3)
+            if sum(bool(fight.ASK.match(x)) or x in ("Yes", "No") for x in t) > 1: return dict(outcome="question", question=" ".join(w[0]).replace("\n", " "), text=t, log=log)
+        if last == w[0] and same:
             if same > 9: return dict(outcome="other_screen", text=[i["text"].replace("\n", " ") for i in ui.scan()], log=log)      # A does not move it on: a page with buttons of its own
         boot.press("A", .08); t1 = time.time()
         while time.time() - t1 < .35 and G.windows()[-1:] == w[-1:]: time.sleep(.03)      # the next page is there sooner than that, mostly

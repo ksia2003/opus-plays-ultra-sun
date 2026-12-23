@@ -115,6 +115,7 @@ def in_field():
 def close_all():
     """Back out with B until the field answers again."""
     t0 = time.time(); quiet = 0
+    if not G.afoot() and G.battle(): return False      # nothing of ours is open there
     while time.time() - t0 < 15:
         if tiles_open(): press("B", .08); time.sleep(.5); continue
         if G.CAM.read() is not None and in_field(): return True
@@ -137,8 +138,14 @@ def _tile(name):
 
 
 def open_tile(name, ready):
-    """Open the main menu and one of its tiles."""
+    """Open the main menu and one of its tiles. Only out in the field: a trainer may have walked up meanwhile, and in a battle these touches would land on FIGHT and its
+    moves (12-23, turn 1730: 45 s of touching beside an Archen, by luck without a hit)."""
+    t0 = time.time()
+    while not tiles_open() and not (G.afoot() and in_field()):
+        if time.time() - t0 > 1.5: return None
+        time.sleep(.2)
     for attempt in range(2):
+        if attempt and not G.afoot(): return None
         if not tiles_open():
             press("X", .1); wait_tiles()
         _tile(name)
@@ -154,7 +161,7 @@ def _bag_up(s): return [i for i in s if i["screen"] == "top" and (i["text"] in (
 def _open_item(name):
     b = bag(); pocket = next((k for k, v in b.items() if any(n == name for n, _ in v)), None)
     if not pocket: return None, dict(outcome="not_in_bag")
-    if not open_tile("bag", _bag_up): return None, dict(outcome="bag_did_not_open")
+    if not open_tile("bag", _bag_up): return None, dict(outcome="bag_did_not_open", **({} if G.afoot() else {"why": "we are not standing in the field: a battle or an event is on"}), screen=texts(ui.scan())[:14])
     ui.tap(POCKETS[pocket][2], A.TAB_Y)
     if not wait(lambda s: TITLES[pocket] in texts(s, "top") or any(b[pocket][0][0] == t for t in texts(s, "bottom")), 3): return None, dict(outcome="pocket_did_not_open", pocket=pocket)
     order = [n for n, _ in b[pocket]]; time.sleep(.3)

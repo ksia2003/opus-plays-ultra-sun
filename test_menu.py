@@ -119,3 +119,9 @@ def candy(evolves):
 r, st = candy(True); assert r["outcome"] == "event_started" and "evolving" in r["text"][0] and not st["closed"], (r, st)
 r, st = candy(False); assert r["outcome"] == "used" and st["closed"], (r, st)
 print("candy ok")
+# a trainer has walked up: no menu is opened, nothing is touched
+import importlib; importlib.reload(menu); hit = []; ck = [0.0]; menu.time = type("T", (), dict(time=staticmethod(lambda: ck[0]), sleep=staticmethod(lambda x: ck.__setitem__(0, ck[0] + x))))
+menu.press = lambda b, h=0: hit.append(b); ui.tap = lambda x, y: hit.append((x, y)); menu.tiles_open = lambda: False; menu.in_field = lambda: False; G.afoot = lambda: False; G.battle = lambda: dict(menu="command"); ui.scan = lambda *a, **k: [dict(text="Archen", x=308, y=12, screen="top", w=60, h=16)]
+menu.bag = lambda: dict(medicine=[("Super Potion", 3)]); r = menu.use_item("Super Potion", 2); assert r["outcome"] == "bag_did_not_open" and "battle" in r["why"] and "FIGHT" not in str(r), r
+assert hit == [] and ck[0] < 3, (hit, ck)
+print("no menu in a battle ok")
