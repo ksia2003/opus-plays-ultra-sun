@@ -112,6 +112,10 @@ fight._resolve = lambda asked, *a, **k: dict(outcome="not_allowed" if B["at"] ==
 def use(name, slot=None, miss=0): B.clear(); B.update(at="command", tab=170, taps=[], n=0, miss=miss); r = fight.item(name, slot); return r["outcome"], r.get("asked"), r.get("at")
 assert use("Potion", 2) == ("your_turn", "Potion on Shade", "used") and use("Potion")[0] == "needs_slot" and use("Potion", 2, miss=2)[0] == "your_turn" and use("Potion", 0)[0] == use("Potion", 9)[0] == "no_such_slot" and use("X Attack", miss=4) == ("your_turn", "X Attack", "used")
 assert use("X Attack") == ("your_turn", "X Attack", "used") and use("X Attack", 1, miss=1)[2] == "used" and use("Roto Boost") == ("your_turn", "Roto Boost", "used") and use("Elixir")[0] == "not_usable_here"
+# after a restart the page with "Use" stands outside the stretch the battle look reads: only the look over everything shows it (12-24, against Nanu)
+ui.scan = lambda ranges=None, sure=False: [i for i in page() if not (ranges == fight.UI and i["text"] in ("Use", "Shade") or ranges == fight.UI and i["text"].startswith("Which"))]
+assert use("Potion", 2) == ("your_turn", "Potion on Shade", "used") and use("X Attack") == ("your_turn", "X Attack", "used"), use("Potion", 2)
+ui.scan = page
 fight._resolve = was
 
 # two of ours out: the lower screen's words stand elsewhere in memory
@@ -170,7 +174,7 @@ assert b["menu"] == "moves" and "High Horsepower" in b["moves"] and [f["name"] f
 fight._far = lambda: [low("Ekans", 83, 92, 50), low("Salandit", 236, 92, 50), low("Truffle", 83, 170, 50), low("Eevee", 236, 170, 50)]; b = fight.state(); q = fight._targets(fight.look(), b); assert b["menu"] == "target" and [i["text"] for i in q][:2] == ["Ekans", "Salandit"] and [i["theirs"] for i in q] == [True, True, False, False], q
 print("partner ok")
 # the Switch button misses the first touch
-il.reload(fight); fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); sw = dict(page="party", n=0)
+il.reload(fight); fight.anywhere = lambda: fight.look(); fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); sw = dict(page="party", n=0)
 fight.state = lambda s=None: dict(menu="party", foes=[], mine=[], message="", text=[]); fight.party_hp = lambda: [dict(name="Odette", hp=61, max_hp=68), dict(name="Truffle", hp=95, max_hp=95)]; fight._resolve = lambda a, **k: dict(outcome="your_turn", asked=a)
 fight.look = lambda *a: [low("Odette", 80, 40), low("Truffle", 240, 160)] if sw["page"] == "party" else [low("Switch", 183, 181), low("Summary", 183, 210)] if sw["page"] == "one" else []
 def tap2(x, y):

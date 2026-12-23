@@ -21,6 +21,12 @@ def look(sure=False):
     return s + _far() if time.time() - _double[0] < 600 else s
 
 
+def anywhere():
+    """The same for the pages one opens oneself (the bag, the team, the balls): wherever their words stand. look() reads one stretch of memory only, and after a restart of the emulator a page can
+    stand outside it for good (12-24: no potion could be used against Nanu, the "Use" button was not seen)."""
+    return ui.scan()
+
+
 LEARN = re.compile(r"Forget a move|Forget!|Give up on|Keep old moves|Should a move be|to forget another move|stop learning|Which move", re.I)
 # the game's own words (its text files 12 and 123): questions answered on the lower screen without a Yes or No, and what it says when it will not have an item or a ball
 SPREAD = {"Icy Wind", "Rock Slide", "Razor Leaf", "Hyper Voice", "Dazzling Gleam", "Heat Wave", "Blizzard", "Swift", "Struggle Bug", "Disarming Voice", "Air Cutter", "Snarl", "Acid", "Bubble", "Powder Snow", "Muddy Water", "Twister", "Electroweb", "Incinerate", "Growl", "Leer", "Tail Whip", "String Shot",
@@ -295,14 +301,14 @@ def move(name, target=None, z=False):
     if b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
     ui.tap(*COMMAND["fight"]); t0 = asked = time.time()
     while time.time() - t0 < 8:
-        s = look(); b = state(s)
+        s = look() if time.time() - t0 < 1.5 else anywhere(); b = state(s)
         if b and b["menu"] == "moves" and b["moves"]: break      # the page can stand there before its words do
         if b and b["menu"] == "command" and time.time() - asked > 1: ui.tap(*COMMAND["fight"]); asked = time.time()      # the menu can be drawn before it listens
     else: return dict(outcome="moves_did_not_open", battle=b)
     for _ in range(6):
         f = [i for i in s if i["screen"] == "bottom" and i["text"] == name]
         if f: break
-        time.sleep(.25); s = look(); b = state(s) or b
+        time.sleep(.25); s = anywhere(); b = state(s) or b
     if not f: press("B", .1); return dict(outcome="no_such_move", moves=b["moves"])
     if z: time.sleep(.3); ui.tap(55, 130); time.sleep(1.2)      # the Z-POWER button; the moves keep their places
     time.sleep(.2); ui.tap(f[0]["x"] + 60, f[0]["y"]); time.sleep(.8); b = state()
@@ -322,16 +328,16 @@ def switch(slot):
         ui.tap(*COMMAND["pokemon"]); time.sleep(1.2)
     name = party_hp()[slot - 1]["name"] if slot <= len(party_hp()) else None
     for _ in range(12):                              # the team page can take longer to come up (12-23)
-        f = [i for i in look() if i["screen"] == "bottom" and i["text"] == name]
+        f = [i for i in anywhere() if i["screen"] == "bottom" and i["text"] == name]
         if f or not name: break
         time.sleep(.25)
     if not f: return dict(outcome="no_such_pokemon", party=[p["name"] for p in party_hp()])
     ui.tap(f[0]["x"], f[0]["y"]); time.sleep(1.0)
-    f = [i for i in look() if i["screen"] == "bottom" and i["text"] in ("Switch", "Switch In", "Send Out")]
-    if not f: t = [i["text"] for i in look() if i["screen"] == "bottom"]; press("B", .1); return dict(outcome="cannot_switch", text=t)
+    f = [i for i in anywhere() if i["screen"] == "bottom" and i["text"] in ("Switch", "Switch In", "Send Out")]
+    if not f: t = [i["text"] for i in anywhere() if i["screen"] == "bottom"]; press("B", .1); return dict(outcome="cannot_switch", text=t)
     for _ in range(3):                               # the first touch can come before the page listens (12-23): touched again while the button is still there
         ui.tap(f[0]["x"], f[0]["y"]); time.sleep(.6)
-        if not any(i["screen"] == "bottom" and i["text"] == f[0]["text"] for i in look()): break
+        if not any(i["screen"] == "bottom" and i["text"] == f[0]["text"] for i in anywhere()): break
     return _resolve("switch to " + name)
 
 
@@ -340,7 +346,7 @@ def ball(name="Poké Ball"):
     if not b or b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
     press("Y", .1); time.sleep(.9)
     for _ in range(30):
-        s = look(); cur = next((i["text"] for i in s if i["screen"] == "bottom" and i["x"] == 160 and i["y"] == A.BALL_Y), None)
+        s = anywhere(); cur = next((i["text"] for i in s if i["screen"] == "bottom" and i["x"] == 160 and i["y"] == A.BALL_Y), None)
         if cur is None: press("B", .1); return dict(outcome="no_balls_here", text=[i["text"] for i in s if i["screen"] == "bottom"])
         if cur in (name, name + "s"): press("A", .1); return _resolve("throw " + name)
         press("RIGHT", .06); time.sleep(.25)
@@ -358,7 +364,7 @@ def item(name, slot=None):
     for tab in (170, 212, 253, 295, 128, 191, 233, 274, 308):      # four pockets; with Rotom Powers there is one more, so the places between are tried too
         ui.tap(tab, A.TAB_Y); time.sleep(.5); seen = None; f = []
         for _ in range(25):
-            s = look(); rows = bag_rows([i for i in s if i["screen"] == "bottom"]); f = [i for i in rows if i["text"] == name]
+            s = anywhere(); rows = bag_rows([i for i in s if i["screen"] == "bottom"]); f = [i for i in rows if i["text"] == name]
             if f: break
             k = [i["text"] for i in rows]
             if k == seen or not k or seen is None and k in pages: break
@@ -369,7 +375,7 @@ def item(name, slot=None):
         if f: break
     else:
         press("B", .1); time.sleep(.5); return dict(outcome="not_usable_here")
-    low = lambda: [i for i in look() if i["screen"] == "bottom"]
+    low = lambda: [i for i in anywhere() if i["screen"] == "bottom"]
 
     def until(want, tap):
         """Touch, and see that the next page really came; touch again when it did not."""
