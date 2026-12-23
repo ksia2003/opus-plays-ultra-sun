@@ -318,7 +318,12 @@ def ride(name):
     if not r: press("B", .1); return dict(outcome="ride_menu_did_not_open")
     s = ui.scan(); f = [i for i in s if i["screen"] == "bottom" and name.lower() in i["text"].lower() and i["x"] < 200]
     if not f: close_all(); return dict(outcome="no_such_ride", rides=[i["text"] for i in s if i["screen"] == "bottom" and i["x"] == 125])
-    ui.tap(f[0]["x"], f[0]["y"]); time.sleep(1.5); s = ui.scan()
+    ui.tap(f[0]["x"], f[0]["y"]); t0 = time.time()
+    while time.time() - t0 < 3:
+        time.sleep(.15); s = ui.scan()
+        if not s and rotom_face(): return dict(outcome="riding", screen=[])
+        no = [t for t in texts(s, "bottom") if re.search(r"can.t call|no space", t)]
+        if no and time.time() - t0 > .7: close_all(); return dict(outcome="cannot_ride_here", why=no[0])      # not at once: until the touch has been taken the line is still about the one chosen before
     return dict(outcome="opened" if s else "riding", screen=texts(s))
 
 

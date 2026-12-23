@@ -89,3 +89,15 @@ if menu.A.LABELS:
     for talk in (False, True): assert loto(talk) == ("got_power", {"Roto Boost": 2}, True, 7), loto(talk)      # no touch once the map is back
     assert loto(True, flash=False)[0] == "eyes_do_not_flash" and loto(False, asks=True)[0] == "question"
 print("loto ok")
+# mounting: over as soon as we sit, and the menu is not left open where the game says no
+def mount(after):
+    st = dict(t=0.0, tapped=None, closed=0); row = lambda t, y, x=125: dict(text=t, x=x, y=y, screen="bottom")
+    pager = [row("Tauros Charge", 14), row("Lapras Paddle", 74)]
+    menu.time = type("T", (), dict(time=staticmethod(lambda: st["t"]), sleep=staticmethod(lambda d: st.__setitem__("t", st["t"] + d))))
+    menu.press = lambda *a: None; menu.ui.scan = lambda *a: pager if st["tapped"] is None else after(st["t"] - st["tapped"], pager, row)
+    menu.ui.tap = lambda x, y: st.__setitem__("tapped", st["t"]); menu.rotom_face = lambda im=None: st["t"] - st["tapped"] > .5; menu.close_all = lambda: st.__setitem__("closed", st["closed"] + 1)
+    return menu.ride("Lapras"), st
+r, st = mount(lambda t, p, row: []); assert r["outcome"] == "riding" and st["t"] - st["tapped"] < .8 and not st["closed"], (r, st)
+r, st = mount(lambda t, p, row: p + [row("You can’t call this Pokémon here.", 226, 46)]); assert r == dict(outcome="cannot_ride_here", why="You can’t call this Pokémon here.") and st["closed"] == 1, r
+r, st = mount(lambda t, p, row: p + [row("There’s no space to call this Pokémon.", 226, 46)] if t < .4 else []); assert r["outcome"] == "riding" and not st["closed"], r      # the line about the one chosen before
+print("mounting ok")

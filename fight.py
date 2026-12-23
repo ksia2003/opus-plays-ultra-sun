@@ -262,7 +262,7 @@ def _watch(asked, wait, target, ear, log):
                 return dict(outcome="choose_target", how="call move() again with target=1, 2, ... in the order of `targets`", targets=[i["text"] for i in _targets(s, b)], asked=asked, log=log, text=b["text"], battle={k: b[k] for k in ("foes", "mine")})
         # the loser's last words may be a question to nobody. "You defeated ..." can go by unseen, so a stage without name plates and nothing to pick will do, after a longer look
         speech = m.endswith("?") and not LEARN.search(m) and (any(x.startswith("You defeated") for x in log) or still > 25 and not b["foes"] and not b["mine"] and "nickname" not in m)
-        if still > 6 and b["menu"] is None and not m.startswith("What will") and (speech or m.endswith(("!", ".", "…"))): press("A", .06); still = 0
+        if still > 6 and b["menu"] is None and not m.startswith("What will") and (speech or m.endswith(("!", ".", "…")) or still > 25 and m and not m.endswith("?")): press("A", .06); still = 0      # a dancer's last words end with a ♪ (12-23): whatever stands that long is finished
         if still > 60 and b["menu"] is None and m.endswith("?"): return dict(outcome="question", asked=asked, log=log, text=b["text"] or [m])      # a question is never answered here, not even by its first line
         time.sleep(.04); ear.listen(); time.sleep(.04)
     return dict(outcome="time", asked=asked, log=log, battle=state())

@@ -180,7 +180,7 @@ def fish():
         seen.append(n)
         if len(seen) % 3 == 0 and G.windows(): break
     a = advance(40); said = a.get("log", []); got = any(re.search(r"found|obtained", t) for t in said)
-    return dict(outcome="battle_started" if a["outcome"] == "battle" else "picked_up" if got else a["outcome"] if a["outcome"] != "can_walk" else "too_late" if bite else "no_bite", said=said, **({"battle": a["battle"]} if a.get("battle") else {}))
+    return dict(outcome="battle_started" if a["outcome"] == "battle" else "picked_up" if got else a["outcome"] if a["outcome"] != "can_walk" else "too_late" if bite or any("too slow" in t for t in said) else "no_bite", said=said, **({"battle": a["battle"]} if a.get("battle") else {}))
 
 
 def roto_loto():

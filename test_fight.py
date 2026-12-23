@@ -120,3 +120,8 @@ b = fight.state(); assert b["menu"] == "moves" and b["moves"] == ["Bubble Beam",
 near_.pop(2); assert fight.state()["menu"] == "moves"                                                                    # one of the two has fallen: still a double battle
 fight._double[0] = -1e9; assert fight.state()["menu"] is None                                                            # one of ours from the start: only the usual place is read
 print("battle pages ok")
+# the last words of a beaten trainer, whatever they end with; a question is left to the player
+fight.press = lambda b, h=0: PRESSED.append(b); fight.Ear.learn = lambda self, s: []; fight.G.pos = lambda: __import__("numpy").zeros(3)
+for words, moved in (("Dance, dance. ♪", True), ("You sure are strong~", True), ("Give a nickname to the caught Dewpider?", False)):
+    PRESSED.clear(); near_.clear() if isinstance(near_, dict) else None; fight.look = lambda: [said(words)]; fight._resolve(None, 8); assert ("A" in PRESSED) == moved, (words, PRESSED)
+print("last words ok")

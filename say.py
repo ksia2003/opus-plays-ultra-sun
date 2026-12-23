@@ -51,7 +51,7 @@ def say(name, args, result=None, team=(), place=None):
     if name == "fish": return dict(k="item", t="Fishing", d="A bite!" if o == "battle_started" else _best(r.get("said") or []) if o == "picked_up" else _short((r.get("said") or [""])[-1]))
     if name == "swap_party": q = r.get("party") or []; return dict(k="switch", t="Changing the order", d=f"{q[0]} leads" if q else "")
     if name == "type_name": return dict(k="note", t="Choosing a name", d=f"“{a[0]}”" if a else "")
-    if name == "ride": return dict(k="run", t=f"Poké Ride: {a[0]}" if a else "Poké Ride", d="")
+    if name == "ride": return dict(k="run", t=f"Poké Ride: {a[0]}" if a else "Poké Ride", d=_short(r.get("why") or ""))
     if name == "fly": return dict(k="nav", t=f"Flying to {a[0]}" if a else "Looking where to fly", d="")
     if name in PLAIN:
         k, t = PLAIN[name]; d = ""

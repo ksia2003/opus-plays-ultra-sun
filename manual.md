@@ -81,7 +81,7 @@ Menus and shops
 - A Z-Crystal is given with `use_item("Normalium Z", slot)`, not with `give_item`.
 - `party()`, `bag()`: the whole party and bag, read without opening any screen.
 - `use_item("Name", slot)`, `give_item("Name", slot)`, `teach("TM name", slot, forget="Move")`, `swap_party(slot, slot)`. If an item starts an evolution or a new move, `use_item` stops with `event_started`; go on with `advance()`.
-- `ride("part of its name")`, `fly("place")`: once you have the Ride Pokémon. `fly()` lists where you can go.
+- `ride("part of its name")`, `fly("place")`: once you have the Ride Pokémon. Where the game does not let you mount, `ride()` ends with `cannot_ride_here` and says why, with the menu closed again. `fly()` lists where you can go.
 - `boxes()`: everyone in the PC boxes, read without going there. `pc(store=["Name"], take=["Name"])`: inside a Pokémon Center, move Pokémon between your team and the boxes in one visit.
 - `heal()`: rest your party, inside a Pokémon Center. `shop()`: price list of the shop in a Pokémon Center. `shop(buy=[("Potion", 5), ("Poké Ball", 10)])`: buy it all in one go. In other shops give the clerk's id first.
 
