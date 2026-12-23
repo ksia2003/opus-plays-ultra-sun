@@ -114,6 +114,11 @@ n6 = [0]; st5["k"] = 0; clock[0] = 0.0; pages[:] = [[["Where do you want to send
 def late(*a, **k): n6[0] += 1; return [dict(text=t, x=20 * i, y=150, screen="bottom", w=9, h=9) for i, t in enumerate(["Q", "W", "E"] if n6[0] < 5 else ["Add to your party", "Send to a Box"])]
 ui.scan = late; r = host._advance(20, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "question" and st5["k"] == 0, (r, st5)
 print("late buttons ok")
+# the quick look does not know the place the buttons stand in, and the question runs over two lines (12-23: Castello)
+st5["k"] = 0; clock[0] = 0.0; pages[:] = [[["Where do you want to send", "Castello to?"]], []]
+ui.scan = lambda *a, sure=False, **k: [dict(text=t, x=159, y=57 + 40 * i, screen="bottom", w=99, h=9) for i, t in enumerate(["Add to your party", "Send to a Box"])] if sure else []
+r = host._advance(20, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "question" and st5["k"] == 0, (r, st5)
+print("unknown place ok")
 
 # two trainers at once leave data where a wild one's lies: once the game has said who challenges, the place stays open
 import importlib as il3; il3.reload(host); N_ = host.N; ori = N_["species"].index("Oricorio")
@@ -127,6 +132,10 @@ def golf(first_look):
     host._heard("A wild Oricorio appeared!"); host._begin(); assert host.R.wild and ru.places["Hano Grand Resort"]["end"] == "open"; host._note_wild(["The wild Oricorio fainted!"], True); assert ru.places["Hano Grand Resort"]["end"] == "gone"
 golf(False); golf(True)
 ru = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); ru.armed = True; host.R.rules = ru; ru.meet("Hano Grand Resort", "Oricorio", 77, 3, ori); host.R.wild = True; host._note_wild(["You received $3,120 for winning!"], True); assert not ru.places; host.R.rules = None      # only the end was seen
+# a species never met: Rotom's line hides "A wild ... appeared!"; and a catch counts at once, while the naming still goes on
+ru = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); ru.armed = True; host.R.rules, host.R.wild, host.R.trainer = ru, False, False; host._place = lambda: "Hano Beach"; host.fight.state = lambda: dict(foes=[dict(name="Sandygast")], mine=[], message=None, menu="command"); host.G.mon = lambda b: None
+host._note_wild(["I’ve never seen this Pokémon! Zzt!", "Go! Volta!"]); assert host.R.wild and not host.R.trainer
+host.R.wild = False; host._note_wild(["Gotcha!", "Sandygast was caught!", "Volta gained 215 Exp. Points!"]); assert ru.places["Hano Beach"]["end"] == "caught"; host._note_wild(["Sandygast was caught!"], True); assert len(ru.places) == 1; host.R.rules = None
 print("two trainers ok")
 # the arrow on an orange carpet (colours measured in the recording of 12-23 18:01): "Maybe later" and "No" reached at the first press, "Yes" at none
 from PIL import Image as Im, ImageDraw as Dr

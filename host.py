@@ -95,7 +95,7 @@ def _is_wild(b):
 
 def _heard(line):
     """The first line of a battle is up for a second at this speed: whoever sees it files it."""
-    if re.search(r"\bwild\b.*appeared|challenged by|aura flared to life", line): _note_wild([line]); R.intro = line
+    if re.search(r"\bwild\b.*appeared|never seen this Pok|challenged by|aura flared to life", line): _note_wild([line]); R.intro = line
 
 
 def _note_wild(log, over=False):
@@ -104,10 +104,11 @@ def _note_wild(log, over=False):
         if any(re.search(r"^You defeated |\bfor winning!", t) for t in log or []) and R.rules: R.rules.mistaken()      # only a trainer pays
         _late(log); R.wild = R.boss = R.trainer = False; _end(); return              # the next battle is a trainer's until its first line says otherwise
     for t in log or []:
-        if re.search(r"\bwild\b", t, re.I): R.wild, R.trainer = True, False
+        if re.search(r"\bwild\b|never seen this Pok", t, re.I): R.wild, R.trainer = True, False      # Rotom's word about a new species stood in 22 battles of this run, all of them wild; it can hide the line that says so
         if re.search(r"challeng|would like to battle|sent out", t, re.I) and not re.search(r"\bwild\b", t, re.I):
             R.wild, R.trainer = False, True
             if R.rules: R.rules.mistaken()
+    if any(re.search(r"^.+ was caught!", t) for t in log or []): _late(log)      # the battle is not "over" yet while the naming goes on (12-23: Sandygast)
 
 
 def _late(log):
@@ -367,9 +368,9 @@ def _advance(seconds, scenes):
         else:
             same += 1
         if w[0][-1].rstrip().endswith("?"):          # the answers may be buttons on the lower screen ("Where do you want to send Echo to?"): A would take the first
-            asks = lambda t: sum(bool(fight.ASK.match(x)) or x in ("Yes", "No") for x in t) > 1
-            for _ in range(12 if re.search(r"want to send|to do with it", w[0][-1]) else 2):      # they come up a moment after the words; what stood there before can still be read meanwhile
-                t = [i["text"].replace("\n", " ") for i in ui.scan() if i["screen"] == "bottom"]
+            asks = lambda t: sum(bool(fight.ASK.match(x)) or x in ("Yes", "No") for x in t) > 1; tries = 12 if re.search(r"want to send|to do with it", " ".join(w[0]).replace("\n", " ")) else 2
+            for k in range(tries):                   # they come up a moment after the words; what stood there before can still be read meanwhile. The last look reads everything: the quick one misses a place that never held words
+                t = [i["text"].replace("\n", " ") for i in ui.scan(sure=k % 4 == 3 or k == tries - 1) if i["screen"] == "bottom"]
                 if asks(t): break
                 time.sleep(.3)
             if asks(t): return dict(outcome="question", question=" ".join(w[0]).replace("\n", " "), text=t, log=log)
