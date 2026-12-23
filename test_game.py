@@ -84,6 +84,7 @@ def past(at, to=(1800, 200), press=False, ground=None):
 o, d = past((1000., 0., 200.)); assert o == "arrived" and d > 60, (o, d)
 o, d = past((1000., 0., 200.), press=True); assert o == "arrived" and d < 60, (o, d)
 o, d = past((1700., 0., 200.)); assert o == "arrived", (o, d)
+o, d = past((300., 0., 260.), to=(700, 330)); assert o == "arrived" and d > 60, (o, d)      # the door we have just come in by
 o, d = past((1000., 0., 200.), ground=G.Ground(mesh(0, 2000, 140, 260))); assert o == "arrived" and d < 60, (o, d)
 G.doors = real_doors
 class Met(Walk):
@@ -141,6 +142,15 @@ def dash(btn=(), touch=None, cp=None):
     if cp: W2["p"] = W2["p"] + np.array([min(step[0], max(12., 3000 - W2["p"][0])), 0, 0])
 G.inp = dash; assert g.follow([(0, 0, 0), (3000, 0, 0)], 60) == "arrived", W2
 W2["p"] = np.array([0., 5., 0.]); g.foot = None; step[0] = 1500.; assert g.follow([(0, 0, 0), (9000, 0, 0)], 60) == "new_area"
+# through a door into a room close by on the map; a long stride over a border between two zones is still walking
+def slip(to, z1, y=5.):
+    W2["p"] = np.array([0., 5., 0.]); g.foot = None; n = [0]; zs = [7]; old = G.zone_number; G.zone_number = lambda: zs[0]
+    def inp(btn=(), touch=None, cp=None):
+        if not cp: return
+        n[0] += 1; W2["p"] = W2["p"] + np.array([30., 0, 0]) if n[0] != 5 else np.array([to[0], y, to[1]])
+        if n[0] == 5: zs[0] = z1
+    G.inp = inp; r = g.follow([(0, 0, 0), (900, 0, 0)], 60); G.zone_number = old; return r
+assert slip((-300., 400.), 8) == "new_area" and slip((-300., 400.), 7, 245.) == "new_area" and slip((330., 0.), 8) == "arrived" and slip((330., 10.), 7) == "arrived", [slip((-300., 400.), 8), slip((-300., 400.), 7, 245.), slip((330., 0.), 8), slip((330., 10.), 7)]
 print("fast running ok")
 # a wild battle on the way to somebody: from then on nothing is pressed and nothing is steered (12-23: Sweet Scent chosen by talk())
 def ambush():

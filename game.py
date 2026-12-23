@@ -374,13 +374,17 @@ class Game:
         return dict(pos=p.round().tolist(), can_walk=bool(m is not None and p.any() and not windows(self.data)), text=text, people=sorted(near, key=lambda a: a["dist"]), party=party())
 
     def follow(self, pts, tmax=40):
-        t0 = last_t = time.time(); last = self.foot = pos(); bad = 0; way = pts[1:] or pts
+        t0 = last_t = time.time(); last = self.foot = seen = pos(); zone = zone_number(); bad = 0; way = pts[1:] or pts
         rest = [sum(math.dist(a[::2], b[::2]) for a, b in zip(way[k:], way[k + 1:])) for k in range(len(way))]      # what is still to walk behind each corner
         for k, w in enumerate(way):
             r = 16 if k >= len(pts) - 2 else 45; prev = None
             while True:
                 p = pos()
                 if not p.any() and not pos().any(): inp(); return "scene_started"      # a battle or a door has us: no more steering, the stick moves the cursor there
+                if p.any() and seen.any() and np.linalg.norm(p - seen) > 150:      # farther than a step between two looks: through a door into a room close by on the map (12-24, Shady House: walked on by the old room's plan, three times)
+                    j = p - seen; ahead = (j[0] * self.aim[0] + j[2] * self.aim[1]) / math.hypot(j[0], j[2], 1e-6) > .9 if getattr(self, "aim", None) else False      # the way we were running: a long stride, perhaps over a border
+                    if abs(j[1]) > 120 or not ahead and zone_number() != zone: inp(); return "new_area"
+                if p.any(): seen = p
                 d = math.hypot(w[0]-p[0], w[2]-p[2])
                 if d < max(r, min(60, .6 * np.linalg.norm(p - prev)) if prev is not None else 0): break      # a fast game takes longer strides between two looks
                 prev = p
@@ -407,7 +411,7 @@ class Game:
 
     def go(self, x, z, y=None, skip=None):
         self.refresh(); p = pos(); q = np.array([x, p[1] if y is None else y, z], float); people = [f for i, f in actors(p) if i != skip]
-        mouths = [np.array(d["at"], float) for d in doors() if not d["press"] and math.hypot(d["at"][0] - x, d["at"][2] - z) > 260 and 150 < math.hypot(d["at"][0] - p[0], d["at"][2] - p[2]) < 20000]      # a door one walks into is not to be brushed by on the way to somewhere else (12-23: twice into the Fossil park)
+        mouths = [np.array(d["at"], float) for d in doors() if not d["press"] and math.hypot(d["at"][0] - x, d["at"][2] - z) > (260 if math.hypot(d["at"][0] - p[0], d["at"][2] - p[2]) > 150 else 90) and math.hypot(d["at"][0] - p[0], d["at"][2] - p[2]) < 20000]      # a door one walks into is not to be brushed by on the way to somewhere else (12-23: twice into the Fossil park)
         pts, ok = self.ground.path(p, q, people + mouths)
         if mouths and not ok: pts, ok = self.ground.path(p, q, people)
         if ok and (old := self._stuck_before(p, q)):      # not into the same unseen thing a second time (12-23, Route 12: ten walks to one spot), as long as there is another way
