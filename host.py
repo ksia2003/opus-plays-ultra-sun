@@ -363,11 +363,12 @@ def _advance(seconds, scenes):
         else:
             same += 1
         if w[0][-1].rstrip().endswith("?"):          # the answers may be buttons on the lower screen ("Where do you want to send Echo to?"): A would take the first
-            for _ in range(3):                       # they come up a moment after the words
+            asks = lambda t: sum(bool(fight.ASK.match(x)) or x in ("Yes", "No") for x in t) > 1
+            for _ in range(12 if re.search(r"want to send|to do with it", w[0][-1]) else 2):      # they come up a moment after the words; what stood there before can still be read meanwhile
                 t = [i["text"].replace("\n", " ") for i in ui.scan() if i["screen"] == "bottom"]
-                if len(t) > 1: break
+                if asks(t): break
                 time.sleep(.3)
-            if sum(bool(fight.ASK.match(x)) or x in ("Yes", "No") for x in t) > 1: return dict(outcome="question", question=" ".join(w[0]).replace("\n", " "), text=t, log=log)
+            if asks(t): return dict(outcome="question", question=" ".join(w[0]).replace("\n", " "), text=t, log=log)
         if last == w[0] and same:
             if same > 9: return dict(outcome="other_screen", text=[i["text"].replace("\n", " ") for i in ui.scan()], log=log)      # A does not move it on: a page with buttons of its own
         boot.press("A", .08); t1 = time.time()

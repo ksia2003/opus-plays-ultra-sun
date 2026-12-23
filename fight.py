@@ -322,7 +322,10 @@ def switch(slot):
     ui.tap(f[0]["x"], f[0]["y"]); time.sleep(1.0)
     f = [i for i in look() if i["screen"] == "bottom" and i["text"] in ("Switch", "Switch In", "Send Out")]
     if not f: t = [i["text"] for i in look() if i["screen"] == "bottom"]; press("B", .1); return dict(outcome="cannot_switch", text=t)
-    ui.tap(f[0]["x"], f[0]["y"]); return _resolve("switch to " + name)
+    for _ in range(3):                               # the first touch can come before the page listens (12-23): touched again while the button is still there
+        ui.tap(f[0]["x"], f[0]["y"]); time.sleep(.6)
+        if not any(i["screen"] == "bottom" and i["text"] == f[0]["text"] for i in look()): break
+    return _resolve("switch to " + name)
 
 
 def ball(name="Poké Ball"):

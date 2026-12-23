@@ -109,3 +109,8 @@ ru = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); ru.armed = Tru
 host.menu.bag = lambda: dict(items=[("Quick Ball", 3)], z=[]); host._place = lambda: "Konikoni City"; host._begin(); assert "Konikoni City" not in ru.places and ru.battle["why"] == "already own one", (ru.places, ru.battle)
 ru.over(False); host.R.wild = False; host._late(["The wild Ditto fainted!"]); assert "Konikoni City" not in ru.places; host.R.rules = None
 print("boxed ones known ok")
+# the buttons come up late, with the keyboard's letters still readable meanwhile
+n6 = [0]; st5["k"] = 0; clock[0] = 0.0; pages[:] = [[["Where do you want to send Relic to?"]], []]
+def late(*a, **k): n6[0] += 1; return [dict(text=t, x=20 * i, y=150, screen="bottom", w=9, h=9) for i, t in enumerate(["Q", "W", "E"] if n6[0] < 5 else ["Add to your party", "Send to a Box"])]
+ui.scan = late; r = host._advance(20, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "question" and st5["k"] == 0, (r, st5)
+print("late buttons ok")

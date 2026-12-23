@@ -221,7 +221,7 @@ def main():
             if time.time() - inside > 1200:              # the game's own save too, now and then: the one thing that survives a change of emulator settings
                 x = pc(dict(op="game_save")).get("reply"); write(n=n, t=time.time(), kind="game_save", reply=x); inside = time.time() if x == "saved" else inside
     # a tool swap takes seconds and need not be seen
-    me.save(); pc(dict(op="view", view=dict(me.view(), rest="roll" not in ((F / "stop").read_text() if (F / "stop").exists() else "")))); me.close(); print("ended", n, flush=True)
+    me.save(); pc(dict(op="view", view=dict(me.view(), rest=((F / "stop").read_text() if (F / "stop").exists() else "").strip() not in ("roll", "swap")))); me.close(); print("ended", n, flush=True)
 
 
 if __name__ == "__main__": main()

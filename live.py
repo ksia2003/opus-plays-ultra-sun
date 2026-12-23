@@ -62,6 +62,8 @@ def record():
     global moving, room, video, gpu
     c = pc("bash", "-c", "df --output=avail -BG /mnt/c | tail -1", data="").strip().rstrip("G"); room = int(c) if c.isdigit() else None; g = pc("/mnt/c/Windows/System32/nvidia-smi.exe", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits", data="").strip().split(","); video = round(int(g[0]) / int(g[1]), 2) if len(g) == 2 and g[0].strip().isdigit() else None      # the emulator's backups go there
     gpu = {k: int(v) for k, v in (x.strip().split("=") for x in pc(PS, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", r"C:\Users\player\poke3ds\t\gpu.ps1", data="").splitlines() if x.count("=") == 1)}      # by program: a game on the PC is not the emulator's doing
+    seen = sorted(int(x) for x in pc("bash", "-c", "for k in 1 2 3 4 5 6 7; do grep -o '\"fps\": [0-9]*' /mnt/c/Users/player/poke3ds/overlay/data/fps.json; sleep 1.2; done", data="").replace('"fps":', "").split() if x.isdigit())
+    if seen: (HERE / "runs/fps.json").write_text(json.dumps(dict(at=time.time(), median=seen[len(seen) // 2], low=seen[0])))
     free = int(pc("bash", "-c", "df --output=avail -BG /mnt/d | tail -1", data="").strip().rstrip("G") or 0); on = call([("GetRecordStatus",)])[0]["outputActive"]
     if free < 20 and on: call([("StopRecord",)]); log("only", free, "GB left on D: recording stopped, the stream goes on")
     if free >= 25 and not on: call([("StartRecord",)]); log("recording;", free, "GB free")

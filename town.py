@@ -152,7 +152,7 @@ def shop(clerk=None, buy=None):
         said = _line()
         direct = bool(said and "Is that OK" in said)            # room for exactly one: the shop skips the quantity question
         if direct and n > 1: press("B", .1); time.sleep(.6); done.append(dict(item=name, outcome="limit", most=1)); continue
-        if not direct and (not said or "How many" not in said): press("A", .1); time.sleep(.5); done.append(dict(item=name, outcome="refused", said=said)); continue
+        if not direct and (not said or "how many" not in said.lower()): press("A", .1); time.sleep(.5); done.append(dict(item=name, outcome="refused", said=said)); continue
         if name[:max(4, len(name) - 1)] not in said: press("B", .1); time.sleep(.5); done.append(dict(item=name, outcome="wrong_row", said=said)); continue
         have = 1 if direct else _set_quantity(n)
         if have != n: press("B", .1); time.sleep(.6); done.append(dict(item=name, outcome="limit", most=have)); continue
