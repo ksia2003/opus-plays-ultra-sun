@@ -374,6 +374,7 @@ def ride(name):
         if not s and rotom_face(): return dict(outcome="riding", screen=[], who=f[0]["text"])
         no = [t for t in texts(s, "bottom") if re.search(r"can.t call|no space", t)]
         if no and time.time() - t0 > .7: close_all(); return dict(outcome="cannot_ride_here", why=no[0])      # not at once: until the touch has been taken the line is still about the one chosen before
+    if any(i["text"] == f[0]["text"] for i in s): close_all(); return dict(outcome="cannot_ride_here", why="the game does not take the choice: it is greyed out here")      # (12-23, Ula'ula Beach: the list stayed open behind "opened", and the walks after it stood still for two minutes)
     return dict(outcome="opened" if s else "riding", screen=texts(s), who=f[0]["text"])
 
 

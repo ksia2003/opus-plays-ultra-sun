@@ -104,6 +104,7 @@ def mount(after):
 r, st = mount(lambda t, p, row: []); assert r["outcome"] == "riding" and st["t"] - st["tapped"] < .8 and not st["closed"], (r, st)
 r, st = mount(lambda t, p, row: p + [row("You can’t call this Pokémon here.", 226, 46)]); assert r == dict(outcome="cannot_ride_here", why="You can’t call this Pokémon here.") and st["closed"] == 1, r
 r, st = mount(lambda t, p, row: p + [row("There’s no space to call this Pokémon.", 226, 46)] if t < .4 else []); assert r["outcome"] == "riding" and not st["closed"], r      # the line about the one chosen before
+r, st = mount(lambda t, p, row: p + [row("This Mudsdale can run over rocky terrain.", 226, 46)]); assert r["outcome"] == "cannot_ride_here" and "greyed" in r["why"] and st["closed"] == 1, r      # greyed out: the list just stays
 print("mounting ok")
 # a candy that brings an evolution: said so, and the bag is left alone (B would stop the evolution)
 def candy(evolves):
