@@ -38,7 +38,7 @@ def check(code):
                      else [n.arg] if isinstance(n, (ast.arg, ast.keyword)) and n.arg else n.names if isinstance(n, (ast.Global, ast.Nonlocal)) else []):
             if name == "_" and not isinstance(n, ast.Attribute): continue
             if name == "__defaults__" and isinstance(n, ast.Attribute): continue      # what a function of the player takes when nothing is given
-            if name == "__doc__" and isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Load): continue      # the words that describe a command
+            if name in ("__doc__", "__name__") and isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Load): continue      # the words that describe a command, and what it is called: plain text, to be read only
             if name.startswith("__") or isinstance(n, ast.Attribute) and INNER.search(name): raise NotAllowed(f"line {getattr(n, 'lineno', '?')}: {name} is not available")
         if isinstance(n, ast.MatchClass): raise NotAllowed(f"line {n.lineno}: class patterns are not available")
     return tree

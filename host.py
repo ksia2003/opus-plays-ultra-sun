@@ -102,7 +102,7 @@ def _note_wild(log, over=False):
     if any(re.search(r"\bTotem\b|aura flared to life", t) for t in log or []): R.boss = True
     if over:
         if any(re.search(r"^You defeated |\bfor winning!", t) for t in log or []) and R.rules: R.rules.mistaken()      # only a trainer pays
-        _late(log); R.wild = R.boss = R.trainer = False; _end(); return              # the next battle is a trainer's until its first line says otherwise
+        _late(log); R.wild = R.boss = R.trainer = False; _end(any("Gotcha!" in t or t.endswith(" was caught!") for t in log or [])); return              # the next battle is a trainer's until its first line says otherwise
     for t in log or []:
         if re.search(r"\bwild\b|never seen this Pok", t, re.I): R.wild, R.trainer = True, False      # Rotom's word about a new species stood in 22 battles of this run, all of them wild; it can hide the line that says so
         if re.search(r"challeng|would like to battle|sent out", t, re.I) and not re.search(r"\bwild\b", t, re.I):
@@ -115,7 +115,7 @@ def _late(log):
     """The end of a battle tells for certain that it was a wild one. When nobody saw it begin (a species never met before is announced by Rotom instead of
     "A wild ... appeared!", 12-23: Wimpod, Steenee), the place is written down now."""
     if not R.rules or R.rules.battle or not _place(): return
-    t = "\n".join(log or []); c = re.search(r"^(.+?) was caught!", t, re.M); m = c or re.search(r"The wild (.+?) fainted!", t) or "got away safely" in t.lower() and R.facing and re.match("(.+)", R.facing)
+    t = "\n".join(log or []); c = re.search(r"^(.+?) was caught!", t, re.M) or "Gotcha!" in t and R.facing and re.match("(.+)", R.facing); m = c or re.search(r"The wild (.+?) fainted!", t) or "got away safely" in t.lower() and R.facing and re.match("(.+)", R.facing)
     if not m or m[1] not in N["species"]: return
     n = N["species"].index(m[1]); foe = G.mon(boot.rd(FOE, 0x1E4)); key = foe["key"] if foe and foe["species"] == n else f"?{m[1]}"
     if c: R.rules.caught(_place(), m[1], key); return
@@ -565,11 +565,12 @@ def _own():
     with contextlib.suppress(TypeError): R.rules.see_boxed(pcbox.boxed())
 
 
-def _end():
+def _end(got=False):
+    """got: the game has said that the ball held. The catch itself is among ours only after its naming (12-24: a Scraggy stood as "gone" for some minutes)."""
     if not (R.rules and R.rules.battle): return
     try: key, box = R.rules.battle["key"], pcbox.boxed()
     except TypeError: R.rules.battle = None; return      # the boxes gave no answer: the place stays written as met, and turns to "caught" once the catch is seen among ours; the next battle must not inherit this one
-    R.rules.over(key in {str(m["key"]) for m in G.party() + box})
+    R.rules.over(got or key in {str(m["key"]) for m in G.party() + box})
     for m in box:
         if str(m["key"]) not in R.rules.owned and N["met"].get(str(m["met"])): R.rules.moved(m["key"], N["met"][str(m["met"])])      # sent to a box with a full team: the same correction _judge makes for the team
     R.rules.see_boxed(box)

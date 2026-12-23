@@ -138,6 +138,13 @@ ru = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); ru.armed = Tru
 host._note_wild(["I’ve never seen this Pokémon! Zzt!", "Go! Volta!"]); assert host.R.wild and not host.R.trainer
 host.R.wild = False; host._note_wild(["Gotcha!", "Sandygast was caught!", "Volta gained 215 Exp. Points!"]); assert ru.places["Hano Beach"]["end"] == "caught"; host._note_wild(["Sandygast was caught!"], True); assert len(ru.places) == 1; host.R.rules = None
 print("two trainers ok")
+# only "Gotcha!" was seen: the place is written as caught at once, whether or not the battle was known from its start
+for known in (True, False):
+    ru = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); ru.armed = True; host.R.rules, host.R.wild, host.R.trainer, host.R.facing = ru, known, False, "Scraggy"; host._place = lambda: "Route 16"; host.pcbox.boxed = lambda: []; host.G.party = lambda: []
+    if known: ru.meet("Route 16", "Scraggy", 5, 3, 559)
+    host._note_wild(["Herta used a Dusk Ball.", "Gotcha!", "Truffle gained 333 Exp. Points!"], True); assert ru.places["Route 16"]["end"] == "caught" and ru.places["Route 16"]["species"] == "Scraggy", (known, ru.places)
+host.R.rules = host.R.facing = None
+print("gotcha ok")
 # the arrow on an orange carpet (colours measured in the recording of 12-23 18:01): "Maybe later" and "No" reached at the first press, "Yes" at none
 from PIL import Image as Im, ImageDraw as Dr
 def carpet(ground, want):
