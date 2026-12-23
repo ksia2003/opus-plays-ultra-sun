@@ -124,6 +124,17 @@ def candy(evolves):
 r, st = candy(True); assert r["outcome"] == "event_started" and "evolving" in r["text"][0] and not st["closed"], (r, st)
 r, st = candy(False); assert r["outcome"] == "used" and st["closed"], (r, st)
 print("candy ok")
+# an evolution stone: the evolution takes the screen over without a word in the bag
+def stone(evolves):
+    st = dict(page="who", at=None, closed=0); clock[0] = 0.0
+    menu.look = ui.scan = lambda *r, **k: (sleep(.02), [low("Which Pokémon do you\nwant to use this item on?", 317, 4)] if st["page"] == "who" else [dict(low("What? Celesta is evolving!", 6, 220), screen="top")] if evolves and clock[0] - st["at"] > 3 else [] if evolves else [low("It won’t have any effect.", 20, 20)] if st["page"] == "no" else [])[1]
+    def press(b, h=0):
+        if b == "A": st.update(page={"who": "gone" if evolves else "no", "no": "field"}.get(st["page"], st["page"]), at=st["at"] or clock[0])
+    menu.press = press; menu._open_item = lambda n: (True, None); menu._action = lambda l: None; menu.close_all = lambda: st.update(closed=1); menu._pick_bag_target = lambda s: press("A") or True; menu.in_field = lambda: st["page"] in ("gone", "field")
+    menu.bag = lambda: dict(items=[("Ice Stone", 1)]); G.party = lambda: [dict(name="Celesta", hp=9, level=31, pp=[1], moves=[1])]; return menu.use_item("Ice Stone", 1), st
+r, st = stone(True); assert r["outcome"] == "event_started" and not st["closed"], (r, st)
+r, st = stone(False); assert r["outcome"] == "no_effect" and st["closed"], (r, st)
+print("stone ok")
 # several of one kind on the same one, without leaving the bag; stops where the game says it has no more effect, or when none are left
 def feed(times, have, room, lose=()):
     st = dict(page="who", n=have, room=room, a=0, opened=0, press=0); clock[0] = 0.0

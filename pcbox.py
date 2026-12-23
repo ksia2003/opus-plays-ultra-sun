@@ -1,5 +1,5 @@
 """The PC beside the nurse: what is in the boxes (read from memory) and moving Pokemon between them and the team (one visit)."""
-import struct
+import re, struct
 from boot import time, inp, press, rd, _real
 import game as G, menu, ui
 from addr import A
@@ -39,11 +39,15 @@ def open_pc(g):
 
 
 def _flip(box):
-    """Turn to a box by its arrows, the shorter way round."""
-    for _ in range(BOXES):
-        now = rd(CURRENT, 1)[0] + 1
+    """Turn to a box by its arrows, the shorter way round. The page's own title tells which one is shown: the number in memory follows only when the PC is closed (12-24: with the first box full
+    nobody could be stored any more)."""
+    shown = lambda: next((int(m[1]) for m in [re.fullmatch(r"Box (\d+)", _title() or "")] if m), None); now = shown() or rd(CURRENT, 1)[0] + 1
+    for _ in range(BOXES + 4):
         if now == box: return True
-        ui.tap(*((193, 43) if (box - now) % BOXES <= BOXES // 2 else (15, 43))); time.sleep(.5)
+        ui.tap(*((193, 43) if (box - now) % BOXES <= BOXES // 2 else (15, 43))); t0 = _real.time()
+        while _real.time() - t0 < 1.5:
+            _real.sleep(.08); n = shown()
+            if n and n != now: now = n; time.sleep(.3); break
     return False
 
 

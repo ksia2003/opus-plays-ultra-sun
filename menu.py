@@ -260,7 +260,11 @@ def use_item(name, slot=None, times=1):
                 time.sleep(.2); continue
             if slot is None: close_all(); return dict(outcome="needs_slot")
             if not _pick_bag_target(slot): close_all(); return dict(outcome="target_not_selected")
-            chosen = time.time(); time.sleep(.6); continue
+            chosen = time.time(); time.sleep(.6)
+            if name.endswith(" Stone"):              # an evolution takes the screen over without a word in the bag first (12-24: "no_effect" for a Vulpix that was turning into Ninetales)
+                g = wait(lambda s: [t for t in texts(s) if "evolv" in t] or [t for t in texts(s, "bottom") if "effect" in t], 12, ui.scan)
+                if g and "evolv" in g[0]: return dict(outcome="event_started", text=g, said=said)
+            continue
         if chosen or said:                          # a level from an item can start an evolution or a move choice: B would cancel it, A would pick
             grown = [i["text"].replace("\n", " ") for i in ui.scan() if re.search(r"evolv|wants to learn|Forget a move|Give up on", i["text"])]
             if grown: return dict(outcome="event_started", text=grown, said=said)
