@@ -304,8 +304,8 @@ def _advance(seconds, scenes):
             time.sleep(.15); n = G.windows()
             if n == w: break
             w = n or w
-        if len(w) > 1:
-            R.options = [t.replace("\n", " ") for t in w[1]]; return dict(outcome="choice", question=" ".join(w[0]).replace("\n", " "), options=R.options, log=log)
+        if len(w) > 1 and _list(w):
+            R.options = _list(w); return dict(outcome="choice", question=" ".join(w[0]).replace("\n", " "), options=R.options, log=log)
         if w[0] != last: _add_line(log, w[0], last or []); last, same = w[0], 0
         else:
             same += 1
@@ -314,34 +314,41 @@ def _advance(seconds, scenes):
     return dict(outcome="time", log=log)
 
 
-def _cursor(rows, im=None):
-    """Which of these rows (x, y of the words, on the upper screen) the red arrow stands at, or None."""
-    im = im or boot.screens()[0]; k = im.size[0] / 400; best = []
+def _list(w):
+    """The list to pick from among the open windows: the last one that is not just the purse beside a price."""
+    g = [[t.replace("\n", " ") for t in x] for x in w[1:] if not all(re.fullmatch(r"\$\s*[\d,]+", t.strip()) for t in x)]; return g[-1] if g else None
+
+
+def _reds(rows, im=None):
+    """How much red there is left of each of these rows (x, y of the words, on the upper screen): the arrow, and whatever red the scene behind shows through."""
+    im = im or boot.screens()[0]; k = im.size[0] / 400; out = []
     for x, y in rows:
-        box = im.crop((int((x - 72) * k), int((y - 9) * k), int((x - 18) * k), int((y + 9) * k))).convert("RGB"); best.append(sum(1 for r, g, b in box.getdata() if r > 190 and g < 100 and b < 100) / k / k)
-    top = max(best, default=0); return best.index(top) if top > 12 and sorted(best)[-2:][0] < top / 3 else None
+        box = im.crop((int((x - 72) * k), int((y - 9) * k), int((x - 18) * k), int((y + 9) * k))).convert("RGB"); out.append(sum(1 for r, g, b in box.getdata() if r > 190 and g < 100 and b < 100) / k / k)
+    return out
 
 
 def _pick(option):
-    """Move the arrow until it is seen at the option, then press A. False when the list cannot be seen so."""
+    """Move the arrow until it is seen to arrive at the option, then press A. The scene behind can be red too (a Center's counter stood behind "No" and passed for
+    the arrow, 12-23), but it does not move when a button is pressed. False when the list cannot be followed so."""
     s = [i for i in ui.scan() if i["screen"] == "top"]; rows = []
     for t in R.options:
         at = [i for i in s if i["text"].replace("\n", " ") == t and i["x"] > 200]
         if len(at) != 1: return False
         rows.append((at[0]["x"], at[0]["y"]))
     if len(rows) < 2 or [y for _, y in rows] != sorted(y for _, y in rows): return False
-    for _ in range(8):
-        at = _cursor(rows)
-        if at is None: return False
-        if at == option: boot.press("A", .1); time.sleep(.5); return True
-        boot.press("DOWN" if at < option else "UP", .1); time.sleep(.3)
+    a = _reds(rows)
+    if option == 0 and a[0] > 12: boot.press("A", .1); time.sleep(.5); return True      # where a list opens
+    for _ in range(10):
+        boot.press("DOWN", .1); time.sleep(.3); b = _reds(rows); d = [y - x for x, y in zip(a, b)]; a = b
+        if max(d) < 12 or min(d) > -12: continue                   # it did not move: the press was lost
+        if d.index(max(d)) == option: boot.press("A", .1); time.sleep(.5); return True
     return False
 
 
 def choose(option):
     """Pick from the open choice list, by its text or its place (0 is the first)."""
     w = G.windows()                              # what is open now, not what was open when it was last read
-    if len(w) > 1: R.options = [t.replace("\n", " ") for t in w[1]]
+    if len(w) > 1 and _list(w): R.options = _list(w)
     if isinstance(option, str):
         k = [i for i, t in enumerate(R.options) if t.lower() == option.lower()] or [i for i, t in enumerate(R.options) if option.lower() in t.lower()]
         if not k: return dict(outcome="no_such_option", options=R.options)
