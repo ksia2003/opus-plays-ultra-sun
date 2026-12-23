@@ -8,9 +8,9 @@ P = lambda t, x, y, screen="top", w=90: dict(text=t, x=x, y=y, screen=screen, w=
 low = lambda t, x=160, y=100, w=120: P(t, x, y, "bottom", w)
 party = [dict(key=1, name="Aria", species=728, hp=35, max_hp=35, level=11, moves=[55], pp=[25]), dict(key=2, name="Volta", species=736, hp=27, max_hp=27, level=8, moves=[11], pp=[30])]
 rec = {0: dict(name="Popplio", species=728, hp=35, max_hp=35), 1: dict(name="Grubbin", species=736, hp=27, max_hp=27), 12: dict(name="Gumshoos", species=735, hp=40, max_hp=40), 18: dict(name="Yungoos", species=734, hp=20, max_hp=20)}
-RECORDS = fight._records; fight._records = lambda: rec; G.party = lambda: party; G.windows = lambda *a: []; fight._command_up = lambda l: False; fight._back = lambda: False
+RECORDS = fight._records; fight._records = lambda: rec; G.party = lambda: party; G.windows = lambda *a, **k: []; fight._command_up = lambda l: False; fight._back = lambda: False
 SCREEN, PRESSED, TAPPED = [[]], [], []
-ui.scan = lambda *a: (clock.__setitem__(0, clock[0] + .03), SCREEN[0])[1]
+ui.scan = lambda *a, **k: (clock.__setitem__(0, clock[0] + .03), SCREEN[0])[1]
 fight.press = lambda b, h=0: PRESSED.append(b)
 ui.tap = lambda x, y: TAPPED.append((x, y))
 plates = [P("Gumshoos", 330, 20), P("Yungoos", 120, 40), P("Aria", 60, 170)]
@@ -114,7 +114,7 @@ fight._resolve = was
 
 # two of ours out: the lower screen's words stand elsewhere in memory
 near_, far_ = [P("Petilil", 175, 12), P("Cottonee", 308, 12), P("Shade", 173, 208), P("Aria", 41, 208)], [low("L+A Move info", 316, 10), low("Icy Wind", 165, 138), low("Bubble Beam", 165, 88)]
-ui.scan = lambda ranges=None: [dict(i, addr=0x30300000, root=0x30300000) for i in near_] if ranges == fight.UI else [dict(i, addr=0x31900000, root=0x31900000) for i in far_] if ranges[0][0] >= 0x31200000 else []
+ui.scan = lambda ranges=None, sure=False: [dict(i, addr=0x30300000, root=0x30300000) for i in near_] if ranges == fight.UI else [dict(i, addr=0x31900000, root=0x31900000) for i in far_] if ranges[0][0] >= 0x31200000 else []
 fight._command_up = lambda l: False; fight.rd = lambda a, n: bytes(raw[a - fight.SIDES:a - fight.SIDES + n]) if a == fight.SIDES else bytes(n)
 b = fight.state(); assert b["menu"] == "moves" and b["moves"] == ["Bubble Beam", "Icy Wind"] and [m["name"] for m in b["mine"]] == ["Shade", "Aria"], b
 near_.pop(2); assert fight.state()["menu"] == "moves"                                                                    # one of the two has fallen: still a double battle
@@ -123,13 +123,13 @@ print("battle pages ok")
 # the last words of a beaten trainer, whatever they end with; a question is left to the player
 fight.press = lambda b, h=0: PRESSED.append(b); fight.Ear.learn = lambda self, s: []; fight.G.pos = lambda: __import__("numpy").zeros(3)
 for words, moved in (("Dance, dance. ♪", True), ("You sure are strong~", True), ("Give a nickname to the caught Dewpider?", False)):
-    PRESSED.clear(); near_.clear() if isinstance(near_, dict) else None; fight.look = lambda: [said(words)]; fight._resolve(None, 8); assert ("A" in PRESSED) == moved, (words, PRESSED)
+    PRESSED.clear(); near_.clear() if isinstance(near_, dict) else None; fight.look = lambda *a: [said(words)]; fight._resolve(None, 8); assert ("A" in PRESSED) == moved, (words, PRESSED)
 print("last words ok")
 # a Battle Royal as the game drew it on 12-23: three foes, one of them in a partner's place of the table, and the lower screen's words up in memory as in a double battle
 import importlib; importlib.reload(fight); fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x))))
 party[:] = [dict(key=1, name="Cha", species=701, hp=91, max_hp=91, level=29, moves=[355, 468, 560, 17], pp=[10] * 4)]; one = lambda n, sp, hp, mx: dict(name=n, species=sp, hp=hp, max_hp=mx, level=20, out=True, me=1, like=0)
 R4 = {0: one("Hawlucha", 701, 91, 91), 6: one("Rockruff", 744, 25, 50), 12: one("Torracat", 726, 73, 73), 18: one("Type: Null", 772, 74, 74)}; fight._records = lambda: R4; fight._command_up = lambda l: any(i["text"] == "FIGHT" for i in l)
-corners = [P("Rockruff", 308, 12), P("Cha", 41, 208), P("Type: Null", 41, 12), P("Torracat", 308, 208)]; ui.scan = lambda *a: corners; page = []; fight._far = lambda: page
+corners = [P("Rockruff", 308, 12), P("Cha", 41, 208), P("Type: Null", 41, 12), P("Torracat", 308, 208)]; page = []; ui.scan = lambda *a, sure=False: corners + (page if sure else []); fight._far = lambda: page
 page[:] = [low("FIGHT", 250, 120)]; b = fight.state(); assert b["menu"] == "command" and b["foes"] == [dict(name="Type: Null", hp_ratio=1.0), dict(name="Rockruff", hp_ratio=.5), dict(name="Torracat", hp_ratio=1.0)] and [m["name"] for m in b["mine"]] == ["Cha"], b
 page[:] = [low("Gladion", 40, 93, 50), low("The Royal", 196, 93, 50), low("Herta", 40, 197, 50), low("Hau", 196, 197, 50), low("Type: Null", 82, 56, 50), low("Rockruff", 237, 56, 50), low("Cha", 82, 160, 50), low("Torracat", 237, 160, 50)]; b = fight.state(); q = fight._targets(fight.look(), b); assert b["menu"] == "target" and [i["text"] for i in q if i["theirs"]] == [f["name"] for f in b["foes"]] == ["Type: Null", "Rockruff", "Torracat"] and q[-1]["text"] == "Cha", (b, q)
 print("battle royal ok")
@@ -145,7 +145,17 @@ page[:] = [low("Something new", 100, 100)]; t = clock[0]; r = fight._resolve(Non
 print("unknown page ok")
 # a move for ourselves while one foe stands on a page of targets: the page does not take the foe, so it is confirmed on our own
 party[:] = [dict(key=1, name="Cha", species=701, hp=94, max_hp=94, level=30, moves=[468], pp=[15])]; fight._records = lambda: {0: one("Hawlucha", 701, 94, 94), 12: one("Cubone", 104, 40, 89)}
-ui.scan = lambda *a: [P("Cubone", 308, 12), P("Cha", 41, 208)] + ([] if done else [low("Cubone", 240, 60, 50), low("Cha", 80, 150, 50)]); fight._far = lambda: []; importlib.reload; done = []; touched = []
+ui.scan = lambda *a, **k: [P("Cubone", 308, 12), P("Cha", 41, 208)] + ([] if done else [low("Cubone", 240, 60, 50), low("Cha", 80, 150, 50)]); fight._far = lambda: []; importlib.reload; done = []; touched = []
 def touch(x, y): touched.append((x, y)); (x, y) == (80, 150) and done.append(1)
 ui.tap = touch; fight._command_up = lambda l: bool(done); t = clock[0]; r = fight._resolve("Hone Claws", 60); assert r["outcome"] == "your_turn" and touched == [(240, 60), (80, 150)] and clock[0] - t < 12, (r, touched, clock[0] - t)
 print("own moves ok")
+# a question that stands where none has stood before: the quick look sees only the message above it. Nothing may be pressed
+import importlib as il; il.reload(fight); fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x))))
+fight._records = lambda: {0: one("Hawlucha", 701, 94, 94), 12: one("Cubone", 104, 40, 89)}; fight._command_up = lambda l: False; fight.press = lambda b, h=0: PRESSED.append(b); fight._far = lambda: []; fight.Ear.learn = lambda self, s: []; PRESSED.clear()
+words = [P("Cubone", 308, 12), P("Cha", 41, 208), said("Cha wants to rest.")]; hidden = [low("Yes", 160, 90), low("No", 160, 140)]
+ui.scan = lambda *a, sure=False: (clock.__setitem__(0, clock[0] + .05), words + (hidden if sure else []))[1]; fight._resolve(None, 6); assert not PRESSED, PRESSED
+hidden = []; fight._resolve(None, 6); assert "A" in PRESSED                                                             # and without one the line is turned as before
+# whom number 2 means: a foe the quick look missed still counts
+taps = []; ui.tap = lambda x, y: taps.append((x, y)); words = [P("Cubone", 308, 12), P("Salazzle", 120, 12), P("Cha", 41, 208), low("Cubone", 240, 60), low("Cha", 80, 150)]; hidden = [low("Salazzle", 80, 60)]
+fight._records = lambda: {0: one("Hawlucha", 701, 94, 94), 12: one("Cubone", 104, 40, 89), 13: one("Salazzle", 758, 40, 60)}; fight._resolve("Aqua Jet", 4, target=2); assert taps and taps[0] == (240, 60), taps
+print("unseen questions ok")

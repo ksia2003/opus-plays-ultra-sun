@@ -21,8 +21,8 @@ def ask(options, want, lost=0, arrow=True, red=()):
         if b == "A": st["chosen"] = options[st["at"]]
         else: st["at"] = (st["at"] + (1 if b == "DOWN" else -1)) % len(options)
     def old(n): st["old"] += 1; [press("DOWN") for _ in range(n)]; press("A")
-    boot.screens, boot.press = screens, press; ui.scan = lambda *a: [dict(text=o, x=332, y=Y(i), screen="top", w=80, h=16) for i, o in enumerate(options)]
-    G.windows = lambda *a: [["Buy more?"], options]; host.g = type("g", (), dict(choose=staticmethod(old))); r = host.choose(want); return r["outcome"], st["chosen"], st["old"]
+    boot.screens, boot.press = screens, press; ui.scan = lambda *a, **k: [dict(text=o, x=332, y=Y(i), screen="top", w=80, h=16) for i, o in enumerate(options)]
+    G.windows = lambda *a, **k: [["Buy more?"], options]; host.g = type("g", (), dict(choose=staticmethod(old))); r = host.choose(want); return r["outcome"], st["chosen"], st["old"]
 for lost in (0, 1, 2):
     assert ask(["Yes", "No"], "No", lost) == ("chosen", "No", 0) and ask(["Fire", "Water", "Grass"], 2, lost) == ("chosen", "Grass", 0), lost
 for red in ((1,), (0,), (0, 1)):
@@ -44,7 +44,7 @@ print("refused balls ok")
 whites = host._balloon
 # fishing: reel in at the balloon, whatever the water glitters; and only once
 def cast(series, face=False, log=(), out="can_walk"):
-    st = dict(k=0, a=[]); host.boot.press = lambda b, h=0: st["a"].append((b, st["k"])); host.menu.rotom_face = lambda: face; host.G.windows = lambda *a: [["Nothing"]] if st["k"] >= len(series) else []
+    st = dict(k=0, a=[]); host.boot.press = lambda b, h=0: st["a"].append((b, st["k"])); host.menu.rotom_face = lambda: face; host.G.windows = lambda *a, **k: [["Nothing"]] if st["k"] >= len(series) else []
     def balloon(): st["k"] += 1; clock[0] += .1; return series[min(st["k"], len(series)) - 1]
     host._afoot, host._balloon, host.advance = lambda: None, balloon, lambda t: dict(outcome=out, log=list(log)); return host.fish(), st["a"]
 r, a = cast([396, 346, 374, 420, 1994, 1700], out="battle", log=["A wild Magikarp appeared!"]); assert r["outcome"] == "battle_started" and a == [("A", 0), ("A", 5)], (r, a)
@@ -59,3 +59,15 @@ page = lambda *t: host._dex_page(t)
 assert page("Gyarados", "112", "Magikarp", "111") and page("Gyarados", "112", "Magikarp", "111", "Alola Pokédex", "Melemele Pokédex", "Akala Pokédex", "Hot diggity! Look at you—you’re on fire, partner!")
 assert not page("Aria", "/", "112", "l", "29", "Choose a Pokémon.") and not page("Box 1", "Party", "Pokédex No.", "107", "Psyduck", "OT") and not page("Psyduck", "Next", "Cry", "Action", "107") and not page("Give a nickname to Dewpider?", "Yes", "No") and not page()
 print("dex pages ok")
+# long options: the arrow stands further left
+def wide(want):
+    st = dict(at=0, got=None); opts = ["The left Marowak", "The middle Marowak", "The right Marowak", "Show me again!"]; Yy = lambda i: 134 + 20 * i
+    def screens():
+        im = Image.new("RGB", (960, 576), (250, 120, 20)); d = ImageDraw.Draw(im); x, y = 230 * 2.4, Yy(st["at"]) * 2.4; d.polygon([(x - 14, y - 12), (x + 18, y), (x - 14, y + 12)], fill=(230, 40, 60)); return im, None
+    def press(b, h=0):
+        if b == "A": st["got"] = opts[st["at"]]
+        else: st["at"] = (st["at"] + 1) % 4
+    boot.screens, boot.press = screens, press; host.boot = boot; ui.scan = lambda *a, **k: [dict(text=o, x=306, y=Yy(i), screen="top", w=132, h=16) for i, o in enumerate(opts)]; G.windows = lambda *a, **k: [["Kiawe", "Which?"], opts]
+    host.g = type("g", (), dict(choose=staticmethod(lambda n: st.__setitem__("got", "blind")))); host.choose(want); return st["got"]
+for o in ("The middle Marowak", "Show me again!", "The right Marowak"): assert wide(o) == o, (o, wide(o))
+print("long options ok")

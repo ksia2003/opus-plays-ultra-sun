@@ -25,7 +25,7 @@ class Stop(BaseException):
 
 
 class Run:
-    deadline = None; thread = None; log = []; images = []; acted = False; wild = False; boss = False; options = []; intro = None; rules = None; sheet = None; known = None; due = []; filed = None; ask = None; dark = None
+    deadline = None; thread = None; log = []; images = []; acted = False; wild = False; boss = False; options = []; intro = None; rules = None; sheet = None; known = None; due = []; filed = None; ask = None; dark = None; mount = None
 
 
 R = Run()
@@ -136,6 +136,13 @@ def _afoot():
     if (R.wild or R.boss or R.rules and R.rules.battle) and G.pos().any() and G.CAM.get() is not None and not _fight(): R.wild = R.boss = False; _end()
 
 
+def ride(name):
+    """Mount a Ride Pokemon by part of its name; the same call dismounts."""
+    r = menu.ride(name)
+    if r["outcome"] == "riding": who = r.pop("who", name).split()[0].lower(); R.mount = None if R.mount == who else who; g.run = not R.mount or R.mount == "lapras"      # B means something else to the others: Tauros charges, Stoutland searches
+    return r
+
+
 def _held(hold):
     """Buttons to keep down while moving, given as "B" or ["B"]; None when there is no such button."""
     h = [hold] if isinstance(hold, str) else list(hold or ()); return tuple(h) if all(b in boot.B and b not in ("A", "X", "START", "SELECT") for b in h) else None
@@ -162,6 +169,7 @@ def enter(id):
     """Go through a door (ids in state.doors)."""
     _afoot(); home = G.zone_number(); d = next((d for d in G.doors() if d["id"] == id), None); r = _settled(g.enter(id))
     if d and r["outcome"] == "scene_started" and d["leads"] != home and G.zone_number() == d["leads"] and not G.windows() and not _nowhere(r): r.update(outcome="new_area", place=_place())      # a border inside one map: we are led across, and stand only a few steps from where we were
+    if r["outcome"] == "new_area": R.mount, g.run = None, True      # indoors one is on foot again
     return r
 
 
@@ -264,7 +272,7 @@ def _add_line(log, panes, before):
 
 def _caption():
     """Speech shown as bare captions along the foot of the upper screen (the opening, some films), when nothing there is to be picked."""
-    s = ui.scan(); top = [i for i in s if i["screen"] == "top"]
+    s = ui.scan(sure=True); top = [i for i in s if i["screen"] == "top"]      # A is pressed on this: whether there is anything to pick must be certain
     if not top or any(i["y"] < 165 or i["text"] in ("Yes", "No") for i in top) or any(i["text"] in ("Yes", "No", "OK") for i in s): return ""
     t = [i["text"].replace("\n", " ") for i in sorted(top, key=lambda i: (i["y"], i["x"]))]
     if len(t) > 1 and min(i["y"] for i in top) < 185 and len(t[0]) <= 14: t[:2] = [t[0] + ": " + t[1]]        # a name plate sits above the words
@@ -282,7 +290,7 @@ def _captions(log):
             said, same = c, 0
             if not log or log[-1] != c: log.append(c)
         elif same > 25: return dict(outcome="other_screen", text=[c])      # pressing does nothing: something only a picture shows
-        boot.press("A", .1); same += 1; time.sleep(1.2)
+        boot.press("A", .1); same += 1; time.sleep(.7)
         if "which photo" in c.lower(): time.sleep(2.5); return dict(outcome="choose_photo", how="Only pictures here: see() shows the faces. Move with the D-pad, A takes the one under the cursor.")
 
 
@@ -291,7 +299,7 @@ def _advance(seconds, scenes):
     log, last, quiet, same, t0, dex = [], None, 0, 0, time.time(), 0
     while time.time() - t0 < seconds:
         if menu.rotom_face() and G.pos().any() and not G.windows():      # lit: no battle and no event. Seen first, since it is the quickest look and the usual end
-            p = G.pos(); time.sleep(.3 if log else 1.5)      # when nothing has been said yet an event may only just be starting
+            p = G.pos(); time.sleep(.2 if log else .9)      # when nothing has been said yet an event may only just be starting
             if menu.rotom_face() and not G.windows() and math.dist(G.pos(), p) < 1: _afoot(); return dict(outcome="can_walk", log=log)
         if _fight():
             r = fight._resolve(None, max(5, seconds - (time.time() - t0))); r.pop("asked", None); _note_wild(r.get("log"), r["outcome"] == "battle_over"); r["log"] = log + ([R.intro] if R.intro and R.intro not in r.get("log", []) else []) + r.get("log", []); R.intro = None
@@ -306,7 +314,7 @@ def _advance(seconds, scenes):
             if quiet % 3 == 2 and all(ui.find(x) for x in ("Next", "Cry", "Action")):      # the Pokedex page of a first catch
                 log.append(" | ".join(i["text"].replace("\n", " ") for i in ui.scan() if i["text"] not in ("Next", "Cry", "Action"))); boot.press("A", .1); time.sleep(1); quiet = 0; continue
             if quiet % 3 == 2 and (t := [i["text"].replace("\n", " ") for i in ui.scan()]) and any(x.startswith("Which Pok") for x in t): return dict(outcome="other_screen", text=t, log=log)      # back in the bag after a candy: the player's turn
-            if quiet % 3 == 2 and _dex_page([i["text"] for i in ui.scan()]): boot.press("A", .1); time.sleep(.8); since = time.time(); quiet = min(quiet, 5); dex += 1; quiet = 26 if dex > 8 else quiet; continue      # what evolved outside a battle is shown beside what it was (12-23: two minutes before a Gyarados)
+            if quiet % 3 == 2 and _dex_page([i["text"] for i in ui.scan(sure=True)]): boot.press("A", .1); time.sleep(.8); since = time.time(); quiet = min(quiet, 5); dex += 1; quiet = 26 if dex > 8 else quiet; continue      # what evolved outside a battle is shown beside what it was (12-23: two minutes before a Gyarados)
             if quiet >= 2 and G.pos().any() and G.CAM.get() is not None:
                 p = G.pos(); time.sleep(.2)                    # not while an event is walking us somewhere
                 if math.dist(G.pos(), p) < 1 and _free(): _afoot(); return dict(outcome="can_walk", log=log)
@@ -321,16 +329,20 @@ def _advance(seconds, scenes):
             time.sleep(.3); continue
         quiet = 0
         for _ in range(20):
-            time.sleep(.15); n = G.windows()
-            if n == w: break
+            time.sleep(.12); n = G.windows()
+            if n == w:                               # a list to choose from may open in a new place: the page is looked at whole before it is answered
+                n = G.windows(sure=True)
+                if n == w: break
             w = n or w
+        else: w = G.windows(sure=True) or w
         if len(w) > 1 and _list(w):
             R.options = _list(w); return dict(outcome="choice", question=" ".join(w[0]).replace("\n", " "), options=R.options, log=log)
         if w[0] != last: _add_line(log, w[0], last or []); last, same = w[0], 0
         else:
             same += 1
             if same > 9: return dict(outcome="other_screen", text=[i["text"].replace("\n", " ") for i in ui.scan()], log=log)      # A does not move it on: a page with buttons of its own
-        boot.press("A", .1); time.sleep(.35)
+        boot.press("A", .08); t1 = time.time()
+        while time.time() - t1 < .35 and G.windows() == w: time.sleep(.03)      # the next page is there sooner than that, mostly
     return dict(outcome="time", log=log)
 
 
@@ -348,8 +360,8 @@ def _list(w):
 def _reds(rows, im=None):
     """How much red there is left of each of these rows (x, y of the words, on the upper screen): the arrow, and whatever red the scene behind shows through."""
     im = im or boot.screens()[0]; k = im.size[0] / 400; out = []
-    for x, y in rows:
-        box = im.crop((int((x - 72) * k), int((y - 9) * k), int((x - 18) * k), int((y + 9) * k))).convert("RGB"); out.append(sum(1 for r, g, b in box.getdata() if r > 190 and g < 100 and b < 100) / k / k)
+    for x, y, *w in rows:                        # the arrow stands just left of the words, so further out the longer they are (12-23: "The middle Marowak")
+        box = im.crop((int((x - max(72, w[0] / 2 + 26 if w else 0)) * k), int((y - 9) * k), int((x - 18) * k), int((y + 9) * k))).convert("RGB"); out.append(sum(1 for r, g, b in box.getdata() if r > 190 and g < 100 and b < 100) / k / k)
     return out
 
 
@@ -360,8 +372,8 @@ def _pick(option):
     for t in R.options:
         at = [i for i in s if i["text"].replace("\n", " ") == t and i["x"] > 200]
         if len(at) != 1: return False
-        rows.append((at[0]["x"], at[0]["y"]))
-    if len(rows) < 2 or [y for _, y in rows] != sorted(y for _, y in rows): return False
+        rows.append((at[0]["x"], at[0]["y"], at[0]["w"]))
+    if len(rows) < 2 or [r[1] for r in rows] != sorted(r[1] for r in rows): return False
     a = _reds(rows)
     if option == 0 and a[0] > 12: boot.press("A", .1); time.sleep(.5); return True      # where a list opens
     for _ in range(10):
@@ -373,7 +385,7 @@ def _pick(option):
 
 def choose(option):
     """Pick from the open choice list, by its text or its place (0 is the first)."""
-    w = G.windows()                              # what is open now, not what was open when it was last read
+    w = G.windows(sure=True)                     # what is open now, not what was open when it was last read
     if len(w) > 1 and _list(w): R.options = _list(w)
     if isinstance(option, str):
         k = [i for i, t in enumerate(R.options) if t.lower() == option.lower()] or [i for i, t in enumerate(R.options) if option.lower() in t.lower()]
@@ -606,7 +618,7 @@ def use_item(name, slot=None):
 
 COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, enter=enter, report_problem=report_problem, roto_loto=roto_loto, fish=fish, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
                 move=_act(fight.move), switch=_act(fight.switch), item=_act(fight.item), ball=_act(fight.ball), run=_act(fight.run),
-                use_item=use_item, teach=menu.teach, give_item=menu.give_item, swap_party=menu.swap_party, ride=menu.ride, fly=menu.fly, save_game=menu.save_game,
+                use_item=use_item, teach=menu.teach, give_item=menu.give_item, swap_party=menu.swap_party, ride=ride, fly=menu.fly, save_game=menu.save_game,
                 heal=heal, shop=town.shop, pc=pc, boxes=boxes, bag=bag, party=party, note_write=note_write, story=story, ask_chat=ask_chat, strategy_time=strategy_time, plan_write=plan_write)
 QUIET = dict(where=where, note_read=note_read, plan_read=plan_read, stop=stop)
 
@@ -617,7 +629,12 @@ def _event(**k):
 
 def _team_now():
     """HP as the battle has it while one is on; afterwards as the party has it, for the battle's records stay behind and may fit another Pokemon."""
-    p = [dict(m, hp=0) if str(m["key"]) in fight.FELL else m for m in (fight.party_hp() if _fight() else G.party())]; fight.FELL.clear(); return p
+    p = [dict(m, hp=0) if str(m["key"]) in fight.FELL else m for m in (fight.party_hp() if not _walking() and _fight() else G.party())]; fight.FELL.clear(); return p
+
+
+def _walking():
+    """Plainly out in the field: we stand somewhere and the camera looks at us. Quick, and enough to know that no battle is on."""
+    return bool(G.pos().any()) and G.CAM.read() is not None
 
 
 def _signature(name, source):
@@ -761,7 +778,7 @@ def observe(images=()):
         s.update(scene="battle", wild=R.wild and not R.boss, **({"totem": True} if R.boss else {}), decision=b["menu"] or "none yet (advance() to go on)", foes=b["foes"], mine=b["mine"], message=b["message"])
         if b["moves"]: s["moves_shown"] = b["moves"]
         s["party"] = _names(fight.party_hp()); return s, pics
-    w = G.windows(); m = G.CAM.get(); p = G.pos(); g.place = G.banner(True) or g.place
+    w = G.windows(sure=True); m = G.CAM.get(); p = G.pos(); g.place = G.banner(True) or g.place
     if w: s.update(scene="dialog", text=[" ".join(x).replace("\n", " ") if i == 0 else x for i, x in enumerate(w)])
     elif m is not None and p.any() and menu.in_field():
         people = []

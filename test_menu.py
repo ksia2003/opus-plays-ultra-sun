@@ -9,7 +9,7 @@ REAL_OPEN = menu._open_item
 low = lambda t, x, y: dict(text=t, x=x, y=y, screen="bottom", w=100, h=20, name="", root=0, addr=0)
 def run(misses, deaf):
     st = dict(page="menu", hp=22, taps=[], a=0); clock[0] = 0.0
-    def look(*r):
+    def look(*r, **k):
         sleep(.02)
         if st["page"] == "menu": return [low("What do you want to do with\nthe Potion?", 6, 24), low("Use this item", 295, 139), low("Give to Pokémon", 295, 167)]
         if st["page"] == "who": return [low("Which Pokémon do you\nwant to use this item on?", 317, 4), low("Aria", 40, 12)]
@@ -36,7 +36,7 @@ def bag_opens(first):
     """The bag comes up on one pocket; the item lies in another. An empty pocket shows no SORT."""
     st = dict(tab=None, pressed=[]); clock[0] = 0.0; top = lambda t, x, y, w=100: dict(low(t, x, y), screen="top", w=w)
     menu.bag = lambda: dict(medicine=[("Potion", 5), ("Antidote", 1)], berries=[])
-    def look(*r):
+    def look(*r, **k):
         sleep(.02)
         if st["tab"] is None: return []
         if st["tab"] == "berries": return [top("Berries", 200, 14), top("MONEY", 6, 202), low("Empty", 230, 120)]
@@ -51,7 +51,7 @@ if menu.POCKETS:
 def crystal():
     """The words after the choice are only in the full look, and there is a question about swapping."""
     st = dict(page="who", item=1, taps=[]); clock[0] = 0.0; Z = next(i for i, n in enumerate(menu.N["items"]) if n == "Normalium Z"); prompt = [low("Which Pokémon do you\nwant to use this item on?", 317, 4), low("Shade", 40, 10)]
-    def full(*r):
+    def full(*r, **k):
         sleep(.1); return {"who": prompt, "words": [low("The Normalium Z will be given to", 6, 14), low("the Pokémon so that the Pokémon can use", 6, 34)], "swap": [low("Shade is already holding a Quick Claw.", 6, 14), low("Yes", 295, 107), low("No", 295, 135)]}[st["page"]]
     def press(b, h=0):
         if b == "A": st["page"] = {"who": "words", "words": "swap"}.get(st["page"], st["page"])
@@ -63,7 +63,7 @@ assert crystal() == ("used", "Normalium Z", True), crystal()
 
 # a question outside the stretch the quick look has settled on is seen within three looks
 full = [dict(low("Potion", 237, 18), addr=0x30100000, root=0x30100000), dict(low("Which Pokémon do you\nwant to use this item on?", 317, 4), addr=0x30600000, root=0x30600000)]; shown = [1]; REAL_SCAN = ui.scan
-ui.scan = lambda ranges: [i for i in full[:shown[0]] if any(lo <= i["addr"] < hi for lo, hi in ranges)]
+ui.scan = lambda ranges, **k: [i for i in full[:shown[0]] if any(lo <= i["addr"] < hi for lo, hi in ranges)]
 near = ui.Near(((0x30000000, 0x30800000),)); assert len(near()) == 1; shown[0] = 2; assert max(len(near()) for _ in range(3)) == 2; ui.scan = REAL_SCAN
 print("bag ok")
 
@@ -82,8 +82,8 @@ def loto(end_talk, flash=True, asks=False):
         if st["k"] < len(steps) - 1: st["k"] += 1
         if now() == "window": have["Roto Boost"] = 2
     menu.picture = lambda: (sleep(.05), screen(now() if now() in ("talk", "wheel", "map") else "talk", flash and st["k"] < 0))[1]
-    menu.bag = lambda: dict(rotom=list(have.items())); G.windows = lambda *a: [["You obtained 2 Roto Boosts!"]] if now() == "window" else [["Really?"], ["Yes", "No"]] if now() == "ask" else []
-    ui.scan = lambda *a: [low("That’s some special Rotom Power!", 9, 199)] if now() == "talk" or now() == "map" and st["k"] > 0 and end_talk else []
+    menu.bag = lambda: dict(rotom=list(have.items())); G.windows = lambda *a, **k: [["You obtained 2 Roto Boosts!"]] if now() == "window" else [["Really?"], ["Yes", "No"]] if now() == "ask" else []
+    ui.scan = lambda *a, **k: [low("That’s some special Rotom Power!", 9, 199)] if now() == "talk" or now() == "map" and st["k"] > 0 and end_talk else []
     ui.tap = go; menu.press = go; r = menu.roto_loto(); return r["outcome"], r.get("got"), clock[0] < 30, st["t"]
 if menu.A.LABELS:
     for talk in (False, True): assert loto(talk) == ("got_power", {"Roto Boost": 2}, True, 7), loto(talk)      # no touch once the map is back
@@ -94,7 +94,7 @@ def mount(after):
     st = dict(t=0.0, tapped=None, closed=0); row = lambda t, y, x=125: dict(text=t, x=x, y=y, screen="bottom")
     pager = [row("Tauros Charge", 14), row("Lapras Paddle", 74)]
     menu.time = type("T", (), dict(time=staticmethod(lambda: st["t"]), sleep=staticmethod(lambda d: st.__setitem__("t", st["t"] + d))))
-    menu.press = lambda *a: None; menu.ui.scan = lambda *a: pager if st["tapped"] is None else after(st["t"] - st["tapped"], pager, row)
+    menu.press = lambda *a: None; menu.ui.scan = lambda *a, **k: pager if st["tapped"] is None else after(st["t"] - st["tapped"], pager, row)
     menu.ui.tap = lambda x, y: st.__setitem__("tapped", st["t"]); menu.rotom_face = lambda im=None: st["t"] - st["tapped"] > .5; menu.close_all = lambda: st.__setitem__("closed", st["closed"] + 1)
     return menu.ride("Lapras"), st
 r, st = mount(lambda t, p, row: []); assert r["outcome"] == "riding" and st["t"] - st["tapped"] < .8 and not st["closed"], (r, st)
@@ -104,7 +104,7 @@ print("mounting ok")
 # a candy that brings an evolution: said so, and the bag is left alone (B would stop the evolution)
 def candy(evolves):
     st = dict(page="menu", lv=19, a=0, back=None, closed=0); clock[0] = 0.0; menu.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(sleep)))
-    def look(*r):
+    def look(*r, **k):
         sleep(.02)
         if st["page"] == "menu": return [low("Use this item", 295, 139)]
         if st["page"] == "said": return [low("Tempest was elevated to Lv. 20!", 20, 20)]

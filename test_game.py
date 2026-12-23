@@ -4,6 +4,7 @@ os.environ["GEN7_TITLE"] = "0x00040000001B5000"
 import boot
 boot.procs = lambda: None                    # no emulator here
 import game as G
+WINDOWS, SPAN = G.windows, G._span
 A = G.A; mem = {}
 def put(a, fmt, *v):
     for k, b in enumerate(struct.pack("<" + fmt, *v)): mem[a + k] = b
@@ -69,7 +70,7 @@ n = walk([(1000, y, 80) for y in range(0, 1300, 60)])[1]; assert n <= 7, n
 # through a door: what is up when we get there decides, and A is pressed only at a door that wants it
 put(A.ZONE, "H", 62); doors([exit_, front]); G._door_at[0] = None; put(A.DOORS, "I", p); clock = [0.0]; W = dict()
 G.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + max(x, .01)))))
-G.windows = lambda *a: W["win"]; G.pos = lambda: G.np.array(W["pos"], float); G.CAM.read = lambda: None if W["cam"] == 0 else 1; G.CAM.get = lambda *a: 1 if W["cam"] else None
+G.windows = lambda *a, **k: W["win"]; G.pos = lambda: G.np.array(W["pos"], float); G.CAM.read = lambda: None if W["cam"] == 0 else 1; G.CAM.get = lambda *a: 1 if W["cam"] else None
 def press(b, h=0): W["a"] += 1; W["pos"] = (2900, 6, 2700) if W["opens"] and W["a"] >= W["opens"] else W["pos"]
 G.press = press; g = G.Game.__new__(G.Game); g.foot = None
 def go(x, z, y=None): W["pos"] = (x, y, z); return dict(outcome="arrived", left=5, legs=1)
@@ -94,3 +95,18 @@ def chat(step, reach=130, tries=60):
 assert chat(0) == ("talking", 1) and chat(0, reach=-1) == ("no_reply", 2), (chat(0), chat(0, reach=-1))
 assert chat(500)[0] == "talking" and chat(1200)[0] == "talking", (chat(500), chat(1200))
 print("moving people ok")
+# windows: only where they have stood before is read, everything when it must be sure; a new place is learned
+blocks = {0x329E: [(0x329E0100, "Hello")]}; reads = []
+def span(lo, hi): reads.append((lo, hi)); return sorted(w for ws in blocks.values() for w in ws if lo <= w[0] < hi)
+G.windows, G._span = WINDOWS, span; G._whole[0] = G.time.time(); assert G.windows() == [["Hello"]] and all(hi - lo < 1 << 20 for lo, hi in reads), reads
+blocks[0x3277] = [(0x32770100, "Yes"), (0x32770900, "No")]; assert G.windows() == [["Hello"]]
+assert ["Yes", "No"] in G.windows(sure=True) and 0x3277 in G.SEEN and ["Yes", "No"] in G.windows(); blocks.clear(); assert G.windows() == []
+G._whole[0] -= 5; reads.clear(); G.windows(); assert reads == [(0x32000000, 0x33000000)], reads
+print("windows ok")
+# on a long way B is held, and let go for the last steps
+W2 = dict(p=np.array([0., 0., 0.])); held = []; g = object.__new__(G.Game); g.foot = None; g.place = None
+G.pos = lambda: W2["p"].copy(); G.CAM.read = lambda: np.eye(3, 4); G.windows = lambda *a, **k: []; G.banner = lambda *a: None
+def walk(btn=(), touch=None, cp=None): held.append((tuple(btn), W2["p"][0])); W2["p"] = W2["p"] + np.array([40. if btn else 20., 0, 0]) * bool(cp)
+G.inp = walk; assert g.follow([(0, 0, 0), (1000, 0, 0)], 60) == "arrived" and held[0][0] == ("B",) and all(not b for b, x in held if x > 760), held[:3] + held[-3:]
+W2["p"] = np.array([0., 0., 0.]); held.clear(); g.run = False; g.follow([(0, 0, 0), (1000, 0, 0)], 60); assert not any(b for b, _ in held)
+print("running ok")

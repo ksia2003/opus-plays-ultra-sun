@@ -325,6 +325,7 @@ def banner(wide=False):
 
 
 class Game:
+    run = True                                 # B held on the way: we run, and a ridden Lapras goes twice as fast; the last steps are walked, to stop where we should
     hold = ()                                  # buttons kept down while walking: B makes a ridden Tauros charge
 
     @property
@@ -352,8 +353,9 @@ class Game:
         return dict(pos=p.round().tolist(), can_walk=bool(m is not None and p.any() and not windows(self.data)), text=text, people=sorted(near, key=lambda a: a["dist"]), party=party())
 
     def follow(self, pts, tmax=40):
-        t0 = last_t = time.time(); last = self.foot = pos(); bad = 0
-        for k, w in enumerate(pts[1:] or pts):
+        t0 = last_t = time.time(); last = self.foot = pos(); bad = 0; way = pts[1:] or pts
+        rest = [sum(math.dist(a[::2], b[::2]) for a, b in zip(way[k:], way[k + 1:])) for k in range(len(way))]      # what is still to walk behind each corner
+        for k, w in enumerate(way):
             r = 16 if k >= len(pts) - 2 else 45; prev = None
             while True:
                 p = pos(); d = math.hypot(w[0]-p[0], w[2]-p[2])
@@ -365,7 +367,7 @@ class Game:
                 if m is None: return "message_opened" if windows() else "scene_started"
                 if np.linalg.norm(p - last) > 900: inp(); return "new_area"
                 dx, dz = (w[0]-p[0]) / d, (w[2]-p[2]) / d; fx, fz = -m[2, 0], -m[2, 2]; n = math.hypot(fx, fz)
-                self.aim = (dx, dz); inp(self.hold, cp=(int((dx*m[0, 0] + dz*m[0, 2]) * 0x9A), int((dx*fx + dz*fz) / n * 0x9A))); time.sleep(.02)
+                self.aim = (dx, dz); inp(self.hold or (("B",) if self.run and d + rest[k] > 260 else ()), cp=(int((dx*m[0, 0] + dz*m[0, 2]) * 0x9A), int((dx*fx + dz*fz) / n * 0x9A))); time.sleep(.02)
                 if time.time() - last_t > .4:
                     self.looks = getattr(self, "looks", 0) + 1; self.place = banner(self.looks % 3 == 0) or self.place
                     bad = bad + 1 if np.linalg.norm(p - last) < 8 else 0; last, last_t = p, time.time()
@@ -490,6 +492,7 @@ class Game:
                 time.sleep(.15); n = windows()
                 if n == w: break
                 w = n or w
+            w = windows(sure=True) or w               # a list may have opened in a new place: seen before A is pressed
             if len(w) > 1: return dict(outcome="choice", question=w[0], options=w[1], log=log)
             if w[0] != last: log.append(" / ".join(w[0])); last = w[0]
             press("A", .1); time.sleep(.35)
@@ -531,10 +534,21 @@ def tap(x, y):
     inp(touch=(x, y)); time.sleep(.12); inp(); time.sleep(.1)
 
 
-def windows(data=None):
-    """Open field message windows, grouped: [message lines] or [message lines, choice lines]."""
-    L = lines(data) if data and len(data) > 0x3000000 else None
-    L = [(a, t) for a, t in (L if L is not None else _span(0x32000000, 0x33000000)) if 0x32000000 <= a < 0x33000000 and t != "12,345,678"]
+SEEN, _whole = {0x329D, 0x329E, 0x32AC, 0x32AD}, [0.0]      # the 64 KB pieces windows have stood in (12-23: only ever these), and when everything was last looked through
+
+
+def windows(data=None, sure=False):
+    """Open field message windows, grouped: [message lines] or [message lines, choice lines]. Mostly only the places where they have stood before are read (half a
+    megabyte, not sixteen); everything is looked through when it must be sure, and every other second in any case, since a new place may turn up."""
+    if data and len(data) > 0x3000000: L = lines(data)
+    elif not sure and time.time() - _whole[0] < 2:
+        L, k = [], sorted({b + d for b in SEEN for d in (-1, 0, 1)})
+        while k:
+            n = 1
+            while n < len(k) and k[n] == k[0] + n: n += 1
+            L += _span(k[0] << 16, (k[0] + n) << 16); k = k[n:]
+    else: L = _span(0x32000000, 0x33000000); SEEN.update(a >> 16 for a, _ in L); _whole[0] = time.time()
+    L = [(a, t) for a, t in L if 0x32000000 <= a < 0x33000000 and t != "12,345,678"]
     out, prev = [], None
     for a, t in L:
         if prev is None or a - prev > 0x8000: out.append([])
@@ -545,7 +559,7 @@ def windows(data=None):
 def _span(lo, hi):
     global LO
     keep = LO; LO = lo
-    try: return lines(heap(lo, hi))
+    try: return lines(heap(lo, hi) if (hi - lo) % (1 << 20) == 0 else b"".join(rd(a, 1 << 16) or bytes(1 << 16) for a in range(lo, hi, 1 << 16)))
     finally: LO = keep
 
 

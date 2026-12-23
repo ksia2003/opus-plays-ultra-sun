@@ -11,8 +11,9 @@ UI = ((0x30000000, 0x31200000),)
 _far = ui.Near(((0x31200000, 0x33000000),)); _double = [-1e9]      # _double: when two of ours were last seen out; one may fall, and the battle stays a double one
 
 
-def look():
+def look(sure=False):
     """What the battle shows. With two of ours out, or in a Battle Royal, the lower screen's words, the moves too, stand further up in memory than in a single battle (12-23)."""
+    if sure: return ui.scan(((0x30000000, 0x33000000),), sure=True)      # before anything is pressed: every word there is, wherever it stands
     s = ui.scan(UI)
     if any(i["screen"] == "bottom" for i in s): return s
     ours = {p["name"] for p in G.party()}
@@ -144,7 +145,9 @@ def _to_command(tmax=20):
         if b is None: return None
         if b["menu"] == "command": return b
         still = still + 1 if b["message"] and b["message"] == last else 0; last = b["message"]
-        if still > 5 and b["menu"] is None and not b["message"].startswith("What will"): press("A", .06); still = 0; continue      # a line that waits for a button
+        if still > 5 and b["menu"] is None and not b["message"].startswith("What will"):
+            if (c := state(look(True))) and c["menu"] is None and c["message"] == last: press("A", .06)
+            still = 0; continue      # a line that waits for a button
         bare = bare + 1 if b["menu"] is None and not b["message"] else 0
         if b["menu"] in ("moves", "party", "bag", "balls", "target") or bare > 12: press("B", .1); time.sleep(.6); bare = 0      # bare: an empty pocket shows no text at all
         else: time.sleep(.2)
@@ -228,7 +231,7 @@ def _note(log, m):
 
 
 def _watch(asked, wait, target, ear, log):
-    last, t0, gone, still, zero = "", time.time(), 0, 0, {}; same, since = None, time.time(); own = 0
+    last, t0, gone, still, zero = "", time.time(), 0, 0, {}; same, since = None, time.time(); own = 0; left = None; moved = time.time()      # still: how long nothing has been said, in thirds of a second
     while time.time() - t0 < wait:
         s = look(); no = [x for x in (i["text"].replace("\n", " ") for i in s) if NO.match(x)]
         if no:                                       # the ball or the item stays in the bag: read the reason, and go back to where the turn is chosen
@@ -241,20 +244,20 @@ def _watch(asked, wait, target, ear, log):
         for m in heard + ear.learn(s): _note(log, m)
         if b and not b["foes"] and not b["mine"] and not b["message"] and b["menu"] is None: b = None      # the records outlive the battle
         if b is None:
-            gone += 1
+            left = left or time.time(); gone = 5 if time.time() - left > 1.6 else 1
             if gone > 4 and G.windows(): gone = 1000                  # people are talking again: the battle is over, the talk is advance()'s
             if gone == 1000 or gone > 4 and _back(): _double[0] = -1e9; return dict(outcome="battle_over", asked=asked, log=log, party=[dict(name=m["name"], level=m["level"], hp=m["hp"], max_hp=m["max_hp"]) for m in G.party()])
             if gone > 4:
-                t = [i["text"].replace("\n", " ") for i in ui.scan() if len(i["text"]) > 5]
+                all_ = ui.scan(sure=True); t = [i["text"].replace("\n", " ") for i in all_ if len(i["text"]) > 5]
                 if t and t[-1] not in log: log += [x for x in t if x not in log]
-                w = [i for i in ui.scan() if i["text"] in ("Yes", "No") or LEARN.search(i["text"]) or ASK.match(i["text"].replace("\n", " "))]
+                w = [i for i in all_ if i["text"] in ("Yes", "No") or LEARN.search(i["text"]) or ASK.match(i["text"].replace("\n", " "))]
                 if w: return dict(outcome="question", asked=asked, log=log, text=t)
                 press("A", .08)
             time.sleep(.3); continue
-        gone = 0; m = b["message"]
+        left = None; m = b["message"]
         if b["foes"] or b["mine"]: _watch_fallen(zero)
-        if m and m != last: last, still = m, 0
-        else: still = 0 if heard else still + 1
+        if m and m != last or heard: last, moved = m or last, time.time()
+        still = int((time.time() - moved) * 3)
         if time.time() - t0 > 1.5:
             if b["menu"] == "moves" and still > 3: press("B", .1); time.sleep(.5); continue      # the move list is open: it is our turn, one step further in
             if b["menu"] == "command":
@@ -266,15 +269,16 @@ def _watch(asked, wait, target, ear, log):
             if b["menu"] == "choice" and not any(x in ("Yes", "No") for x in b["text"]) and still < 3: time.sleep(.08); continue      # the sentence above the buttons is still being written
             if b["menu"] in ("choice", "learn"): return dict(outcome="question", asked=asked, log=log, text=b["text"])
             if b["menu"] == "target" and still > 4 or b["menu"] is None and b["text"] and m.startswith("What will") and still > 12:
+                if target is not None or [i["theirs"] for i in _targets(s, b)].count(True) == 1: s = look(True); b = state(s) or b      # who is number 2 depends on everybody having been seen
                 x = _targets(s, b)
                 if target is None and [i["theirs"] for i in x].count(True) == 1 and own < 2: target = 1 + own * (len(x) - 1) if len(x) == 2 else 1; own += 1      # one foe left: that is whom it is for. When the page does not take it, the move is one we use on ourselves (Hone Claws, Roost)
                 if target is not None and (x := _targets(s, b)):
                     w = [i for i in x if i["text"] == target] if isinstance(target, str) else x[target - 1:target]
-                    if w: ui.tap(w[0]["x"], w[0]["y"]); target, still = None, 0; time.sleep(.6); continue
+                    if w: ui.tap(w[0]["x"], w[0]["y"]); target, moved = None, time.time(); time.sleep(.5); continue
                 return dict(outcome="choose_target", how="call move() again with target=1, 2, ... in the order of `targets`", targets=[i["text"] for i in _targets(s, b)], asked=asked, log=log, text=b["text"], battle={k: b[k] for k in ("foes", "mine")})
         # the loser's last words may be a question to nobody. "You defeated ..." can go by unseen, so a stage without name plates and nothing to pick will do, after a longer look
         speech = m.endswith("?") and not LEARN.search(m) and (any(x.startswith("You defeated") for x in log) or still > 25 and not b["foes"] and not b["mine"] and "nickname" not in m)
-        if still > 6 and b["menu"] is None and not m.startswith("What will") and (speech or m.endswith(("!", ".", "…")) or still > 25 and m and not m.endswith("?")): press("A", .06); still = 0      # a dancer's last words end with a ♪ (12-23): whatever stands that long is finished
+        if still > 3 and b["menu"] is None and not m.startswith("What will") and (speech or m.endswith(("!", ".", "…")) or still > 12 and m and not m.endswith("?")): (c := state(look(True))) and c["menu"] is None and c["message"] == m and press("A", .06); moved = time.time()      # looked at whole first: a question may stand where none has stood before. A dancer's last words end with a ♪ (12-23): whatever stands that long is finished
         if still > 60 and b["menu"] is None and m.endswith("?"): return dict(outcome="question", asked=asked, log=log, text=b["text"] or [m])      # a question is never answered here, not even by its first line
         time.sleep(.04); ear.listen(); time.sleep(.04)
     return dict(outcome="time", asked=asked, log=log, battle=state())

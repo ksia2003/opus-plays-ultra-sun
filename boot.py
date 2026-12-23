@@ -90,6 +90,17 @@ def strip(top,bottom):
         if not c: raise RuntimeError("the picture broke off")
         d+=c
     return Image.frombytes("RGB",(w,b-a),d).resize((960,bottom-top),Image.BILINEAR,(0,0,1440,b-a))
+def lower():
+    """The lower screen alone, 320x240: in the broadcast's layout a third of the picture's bytes."""
+    from PIL import Image
+    r=rq(5,struct.pack("<2I",1,2),to=12,tries=1); w,h,z=struct.unpack("<3I",r[4:16]) if r and struct.unpack_from("<I",r)[0]==0 else (0,0,0)
+    if w!=1920: return screens()[1]
+    end=360*w*3; d=b""
+    while len(d)<end:
+        c=rq(6,struct.pack("<2I",len(d),min(32768,end-len(d))))
+        if not c: raise RuntimeError("the picture broke off")
+        d+=c
+    return Image.frombytes("RGB",(w,360),d[:end]).resize((320,240),Image.BOX,(1440,0,1920,360))
 latest=[0,None]                      # when the meter last asked, and what it heard
 def meter(file,every=1.0,stop=lambda:False):
     """Runs in a thread of its own, on a socket of its own: how many frames a second the game draws, for the page, once a second. The emulator starts
