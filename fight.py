@@ -12,12 +12,12 @@ _far = ui.Near(((0x31200000, 0x33000000),)); _double = [-1e9]      # _double: wh
 
 
 def look(sure=False):
-    """What the battle shows. With two of ours out, or in a Battle Royal, the lower screen's words, the moves too, stand further up in memory than in a single battle (12-23)."""
+    """What the battle shows. With two on our side (a partner's counts), or in a Battle Royal, the lower screen's words, the moves too, stand further up in memory than in a single battle (12-23)."""
     if sure: return ui.scan(((0x30000000, 0x33000000),), sure=True)      # before anything is pressed: every word there is, wherever it stands
     s = ui.scan(UI)
     if any(i["screen"] == "bottom" for i in s): return s
-    ours = {p["name"] for p in G.party()}
-    if sum(i["screen"] == "top" and i["y"] > 150 and i["text"] in ours for i in s) > 1 or _royal(s, _records()): _double[0] = time.time()
+    rec = _records(); ours = {p["name"] for p in G.party()} | {r["name"] for i, r in rec.items() if 6 <= i < 12}      # a partner's too: beside Hau it is a double battle as well (12-23)
+    if sum(i["screen"] == "top" and i["y"] > 150 and i["text"] in ours for i in s) > 1 or _royal(s, rec): _double[0] = time.time()
     return s + _far() if time.time() - _double[0] < 600 else s
 
 

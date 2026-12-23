@@ -159,3 +159,11 @@ hidden = []; fight._resolve(None, 6); assert "A" in PRESSED                     
 taps = []; ui.tap = lambda x, y: taps.append((x, y)); words = [P("Cubone", 308, 12), P("Salazzle", 120, 12), P("Cha", 41, 208), low("Cubone", 240, 60), low("Cha", 80, 150)]; hidden = [low("Salazzle", 80, 60)]
 fight._records = lambda: {0: one("Hawlucha", 701, 94, 94), 12: one("Cubone", 104, 40, 89), 13: one("Salazzle", 758, 40, 60)}; fight._resolve("Aqua Jet", 4, target=2); assert taps and taps[0] == (240, 60), taps
 print("unseen questions ok")
+# beside a partner (Hau's Eevee): the words of the lower screen stand up in memory too
+il.reload(fight); fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); G.party = lambda: party
+party[:] = [dict(key=1, name="Truffle", species=749, hp=71, max_hp=88, level=27, moves=[667, 24, 23, 523], pp=[9] * 4)]; tagr = {0: one("Mudbray", 749, 71, 88), 6: one("Eevee", 133, 61, 61), 12: one("Ekans", 23, 50, 50), 18: one("Salandit", 757, 28, 48)}
+fight._records = lambda: tagr; up = [P("Ekans", 175, 12), P("Salandit", 308, 12), P("Eevee", 173, 208), P("Truffle", 41, 208)]; ui.scan = lambda *a, sure=False: up; fight._command_up = lambda l: False
+fight._far = lambda: [low("L+A Move info", 316, 10), low("High Horsepower", 165, 38), low("Double Kick", 165, 88), low("Stomp", 165, 138), low("Bulldoze", 165, 188)]; b = fight.state()
+assert b["menu"] == "moves" and "High Horsepower" in b["moves"] and [f["name"] for f in b["foes"]] == ["Ekans", "Salandit"], b
+fight._far = lambda: [low("Ekans", 83, 92, 50), low("Salandit", 236, 92, 50), low("Truffle", 83, 170, 50), low("Eevee", 236, 170, 50)]; b = fight.state(); q = fight._targets(fight.look(), b); assert b["menu"] == "target" and [i["text"] for i in q][:2] == ["Ekans", "Salandit"] and [i["theirs"] for i in q] == [True, True, False, False], q
+print("partner ok")
