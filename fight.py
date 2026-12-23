@@ -46,7 +46,7 @@ def _records():
     for i in range(24):
         if len(d) < STEP * i + 0x20: break
         h, z, _, sp, mx, cu = struct.unpack_from("<IIIHHH", d, STEP * i)      # z: whom it is disguised as (Illusion), else 0
-        if (z == 0 or 0x30000000 <= z < 0x34000000) and 0x30000000 <= h < 0x34000000 and 0 < sp <= 807 and 0 < mx <= 999 and cu <= mx: out[i] = dict(name=N["species"][sp], species=sp, hp=cu, max_hp=mx, level=d[STEP * i + 0x18], out=bool(d[STEP * i + 0x1C] & 0x80), me=h, like=z)
+        if (z == 0 or 0x30000000 <= z < 0x34000000) and 0x30000000 <= h < 0x34000000 and 0 < sp <= 807 and 0 < mx <= 999 and cu <= mx: out[i] = dict(name=N["species"][sp], species=sp, hp=cu, max_hp=mx, level=d[STEP * i + 0x18], out=bool(d[STEP * i + 0x1C] & 0x80), me=h, like=z, pp={m: n for m, n in (struct.unpack_from("<HB", d, STEP * i + 0x1FC + 14 * k) for k in range(4) if len(d) >= STEP * (i + 1)) if m})
     return out
 
 
@@ -111,7 +111,7 @@ def party_hp():
         x = r.get(i)
         if not x or not fits(x, p):
             same = [y for k, y in r.items() if k < 6 and fits(y, p)]; x = same[0] if len({(y["hp"], y["max_hp"]) for y in same}) == 1 else None
-        out.append(dict(p, hp=x["hp"], max_hp=x["max_hp"], level=max(p["level"], x.get("level", 0)) if x.get("level", 0) <= 100 else p["level"]) if x else p)
+        out.append(dict(p, hp=x["hp"], max_hp=x["max_hp"], level=max(p["level"], x.get("level", 0)) if x.get("level", 0) <= 100 else p["level"], pp=[x.get("pp", {}).get(m, n) for m, n in zip(p["moves"], p["pp"])]) if x else p)      # the PP too: a move had run dry unnoticed (12-24)
     return out
 
 

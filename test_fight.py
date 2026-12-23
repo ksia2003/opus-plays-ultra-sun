@@ -69,6 +69,8 @@ def record(i, like, sp, mx, cu, lv, flags): struct.pack_into("<IIIHHH", raw, fig
 record(0, 0, 728, 44, 44, 15, 0x40); record(1, 3, 570, 40, 11, 14, 0x80); record(2, 0, 425, 43, 43, 11, 0); record(12, 0, 425, 32, 32, 8, 0x80)
 fight.rd = lambda a, n: bytes(raw[a - fight.SIDES:a - fight.SIDES + n]); fight._records = RECORDS
 assert [(m["name"], m["level"], m["hp"], m["max_hp"]) for m in fight.party_hp()] == [("Aria", 15, 44, 44), ("Shade", 14, 11, 40), ("Zephyr", 11, 43, 43)], fight.party_hp()
+_party = fight.G.party; fight.G.party = lambda: [dict(m, moves=[242, 371], pp=[8, 10]) for m in _party()]; struct.pack_into("<HBB2xHBB", raw, 0x1FC, 242, 5, 15, 242, 5, 15); struct.pack_into("<HBB", raw, 0x20A, 371, 0, 10)
+assert fight.party_hp()[0]["pp"] == [5, 0] and fight.party_hp()[2]["pp"] == [8, 10], fight.party_hp(); fight.G.party = _party      # what is left of a move, as the battle has it
 assert fight._ours(["Zephyr"]) == [dict(name="Shade", looks_like="Zephyr", hp=11, max_hp=40)] and fight._ours(["Aria"])[0]["hp"] == 44
 raw[2 * fight.STEP + 0x1C] = 0x80; assert sorted((m["name"], m["hp"]) for m in fight._ours(["Zephyr", "Zephyr"])) == [("Shade", 11), ("Zephyr", 43)]      # both out at once
 raw[fight.STEP + 0x1C] = 0x40; assert fight._ours(["Zephyr"]) == [dict(name="Zephyr", hp=43, max_hp=43)]      # now it is Zephyr itself

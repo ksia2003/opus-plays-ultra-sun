@@ -68,8 +68,9 @@ def record():
     if free < 20 and on: call([("StopRecord",)]); log("only", free, "GB left on D: recording stopped, the stream goes on")
     if free >= 25 and not on: call([("StartRecord",)]); log("recording;", free, "GB free")
     if moving is None or moving.poll() is not None:
-        if moving is not None and moving.returncode and (HERE / "runs/move.log").read_text().strip(): log("moving recordings failed:", (HERE / "runs/move.log").read_text()[-200:])
-        moving = subprocess.Popen(["pc-run", "bash", "-lc", f"mkdir -p '{FILES}'; flock -n /tmp/gen7-move.lock timeout 5400 rclone --config ~/.config/rclone/drive.conf move '{FILES}' 'drive:Gen7-UltraSun-recordings' --min-age 5m --bwlimit 2M --stats-one-line"], stdin=subprocess.DEVNULL, stdout=open(HERE / "runs/move.log", "w"), stderr=subprocess.STDOUT)
+        if moving is not None and moving.returncode: log("moving recordings failed:", moving.returncode, (HERE / "runs/move.log").read_text()[-200:])
+        # one file at a time, and patient: Google turns rclone's shared key away now and then, and four files side by side each began again from nothing when the time was up (12-24)
+        moving = subprocess.Popen(["pc-run", "bash", "-lc", f"mkdir -p '{FILES}'; flock -n /tmp/gen7-move.lock timeout 5400 rclone --config ~/.config/rclone/drive.conf move '{FILES}' 'drive:Gen7-UltraSun-recordings' --min-age 5m --bwlimit 2M --transfers 1 --low-level-retries 100 --stats-one-line"], stdin=subprocess.DEVNULL, stdout=open(HERE / "runs/move.log", "w"), stderr=subprocess.STDOUT)
 
 
 def go_live(key, i, stream):
