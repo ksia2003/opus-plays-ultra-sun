@@ -450,7 +450,7 @@ def _begin():
     """The first look at a wild battle settles whether this one may be caught."""
     if not (R.rules and R.wild) or R.rules.battle: return
     m = G.mon(boot.rd(FOE, 0x1E4))
-    if m: R.rules.meet(_place(), N["species"][m["species"]], m["key"], sum(n for k, n in menu.bag()["items"] if "Ball" in k), m["species"], R.boss or R.rules.trial_on(_place(), {k for k, _ in menu.bag()["z"]}))
+    if m: R.rules.meet(_place(), N["species"][m["species"]], m["key"], sum(n for k, n in menu.bag()["items"] if "Ball" in k), m["species"], R.boss or R.rules.closed_at(_place(), {k for k, _ in menu.bag()["z"]}))
 
 
 def _end():
@@ -496,8 +496,19 @@ def _act(f):
         if R.acted and (R.boss or not R.wild) and _fight(): raise Stop("your_turn")
         no = _forbidden(f.__name__, a or tuple(k.values()))
         if no: return dict(outcome="refused", why=no)
-        _begin(); R.acted = True; r = f(*a, **k); _note_wild(r.get("log"), r["outcome"] == "battle_over"); _tell(r.get("log")); return r
+        _begin(); R.acted = True; r = f(*a, **k)
+        if R.rules and f.__name__ == "ball" and r["outcome"] == "no_balls_here": r = _no_ball(r, lambda: f(*a, **k))
+        _note_wild(r.get("log"), r["outcome"] == "battle_over"); _tell(r.get("log")); return r
     w.__name__ = f.__name__; w.__doc__ = f.__doc__; return w
+
+
+def _no_ball(r, again):
+    """The battle offers no balls. With balls in the bag and the same answer twice, it is the game that forbids them (a trial): the place keeps its catch."""
+    b = menu.bag()
+    if not any("Ball" in k and n for k, n in b["items"]): return r
+    r = again()
+    if r["outcome"] == "no_balls_here" and R.rules.refused({k for k, _ in b["z"]}): r["note"] = "the game allows no catch in this battle, so it does not use up the place"
+    return r
 
 
 def note_read():

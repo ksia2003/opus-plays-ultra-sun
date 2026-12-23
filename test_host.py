@@ -31,3 +31,13 @@ for red in ((1,), (0,), (0, 1)):
 assert ask(["Yes", "No"], "Yes") == ("chosen", "Yes", 0) and ask(["Yes", "No"], "No", arrow=False) == ("chosen", "No", 1) and ask(["Yes", "No"], "Maybe")[0] == "no_such_option"      # no arrow to be seen: as before
 assert host._list([["That is $198."], ["$  45,470"]]) is None and host._list([["That is $198."], ["$  45,470"], ["Yes", "No"]]) == ["Yes", "No"] and host._list([["Well?"], ["Fire", "Water"]]) == ["Fire", "Water"]
 print("choice ok")
+# balls refused: only with balls in the bag and the same answer twice does the place keep its catch
+class Rules:
+    def __init__(s): s.asked = 0
+    def refused(s, z): s.asked += 1; return True
+no = dict(outcome="no_balls_here", text=[])
+for balls, second, asked in ((0, no, 0), (3, dict(outcome="caught"), 0), (3, no, 1)):
+    host.R.rules = Rules(); host.menu.bag = lambda: dict(items=[("Net Ball", balls), ("Potion", 2)], z=[("Normalium Z", 1)])
+    r = host._no_ball(dict(no), lambda: dict(second)); assert host.R.rules.asked == asked and ("note" in r) == bool(asked), (balls, second)
+host.R.rules = None
+print("refused balls ok")

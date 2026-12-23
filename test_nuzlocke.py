@@ -18,6 +18,10 @@ T = "Verdant Cavern - Trial Site"; assert Rules.trial_on(T, set()) and not Rules
 assert r.meet(T, "Rattata", 70, 5, closed=True) is False and T not in r.places and "trial" in r.ball(); r.over(False)      # the game itself allows no catch: the place stays open
 assert r.meet(T, "Rattata", 71, 5) is True and r.ball() is None; r.over(True); r.see_boxed([mon(71, 9, "Pip", "Rattata")]); assert r.meet(40, "Rattata", 72, 5) is False; r.over(False)      # one sent to a box is owned
 assert r.meet(41, "Diglett", 80, 5) is True; r.over(caught=False); assert r.places["41"]["end"] == "gone"; r.see_party([mon(80, 21, "Goldie", "Diglett")]); assert r.places["41"]["end"] == "caught"      # full team: it was put away only after the battle
+P = "Brooklet Hill"; assert not r.closed_at(P, {"Normalium Z"}) and r.meet(P, "Wishiwashi", 90, 5) is True and r.refused({"Normalium Z"}) and P not in r.places and "trial" in r.ball(); r.over(False); assert P not in r.places      # a trial nobody told us of: the ball is refused
+assert Rules(f).closed_at(P, {"Normalium Z"}) and r.meet(P, "Dewpider", 91, 5, closed=r.closed_at(P, {"Normalium Z"})) is False and P not in r.places and not r.refused(set()); r.over(False)      # remembered over a restart, for the next ones too
+assert not r.closed_at(P, {"Normalium Z", "Waterium Z"}) and r.meet(P, "Dewpider", 92, 5) is True and r.ball() is None; r.over(True)      # the crystal ends it
+assert r.meet(P, "Magikarp", 93, 5) is False and not r.refused(set()); r.over(False)                          # a used place is not given back
 s = Rules(f); assert "2" in s.dead and s.places["24"]["end"] == "caught" and s.switch(B)                     # survives a restart
 assert s.lost([B], [A]) == "whiteout" and s.lost([B], []) == "over" and s.lost([A, B], []) is None
 print("nuzlocke rules ok")

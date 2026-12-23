@@ -12,9 +12,10 @@ class Rules:
         try: d = json.load(open(file, encoding="utf-8"))
         except (OSError, ValueError): d = {}
         self.dead, self.places, self.owned, self.battle = d.get("dead", {}), d.get("places", {}), d.get("owned", {}), None; self.armed = d.get("armed", False)      # has ever had a ball
+        self.shut = d.get("shut", {})      # places where the game refused a ball, with the Z-Crystals owned then
 
     def save(self):
-        with open(self.file + ".new", "w", encoding="utf-8") as f: json.dump(dict(dead=self.dead, places=self.places, owned=self.owned, armed=self.armed), f, ensure_ascii=False)
+        with open(self.file + ".new", "w", encoding="utf-8") as f: json.dump(dict(dead=self.dead, places=self.places, owned=self.owned, armed=self.armed, shut=self.shut), f, ensure_ascii=False)
         os.replace(self.file + ".new", self.file)
 
     # -------------------------------------------------- what the game shows
@@ -31,6 +32,16 @@ class Rules:
 
     @staticmethod
     def trial_on(place, items): return any(str(place).startswith(p) and z not in items for p, z in TRIALS.items())
+
+    def closed_at(self, place, items):
+        """No catch is allowed here now: a trial known beforehand, or one the game showed by refusing a ball, until another crystal is owned (each trial ends with one)."""
+        return self.trial_on(place, items) or self.shut.get(str(place)) == sorted(items)
+
+    def refused(self, items):
+        """The game let no ball be thrown at the one that could have been caught: it was never this place's chance, and nor are the next ones while the trial lasts."""
+        b = self.battle; p = b and self.places.get(str(b["place"]))
+        if not p or p["key"] != b["key"] or p["end"] != "open": return False
+        del self.places[str(b["place"])]; self.shut[str(b["place"])] = sorted(items); b.update(may=False, why="trial"); self.save(); return True
 
     def meet(self, place, species, key, balls, number=None, closed=False):
         """A wild battle began. The first Pokemon met in a place is the one that may be caught there; a species already owned does not use the place up,
