@@ -125,3 +125,11 @@ fight.press = lambda b, h=0: PRESSED.append(b); fight.Ear.learn = lambda self, s
 for words, moved in (("Dance, dance. ♪", True), ("You sure are strong~", True), ("Give a nickname to the caught Dewpider?", False)):
     PRESSED.clear(); near_.clear() if isinstance(near_, dict) else None; fight.look = lambda: [said(words)]; fight._resolve(None, 8); assert ("A" in PRESSED) == moved, (words, PRESSED)
 print("last words ok")
+# a Battle Royal as the game drew it on 12-23: three foes, one of them in a partner's place of the table, and the lower screen's words up in memory as in a double battle
+import importlib; importlib.reload(fight); fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x))))
+party[:] = [dict(key=1, name="Cha", species=701, hp=91, max_hp=91, level=29, moves=[355, 468, 560, 17], pp=[10] * 4)]; one = lambda n, sp, hp, mx: dict(name=n, species=sp, hp=hp, max_hp=mx, level=20, out=True, me=1, like=0)
+R4 = {0: one("Hawlucha", 701, 91, 91), 6: one("Rockruff", 744, 25, 50), 12: one("Torracat", 726, 73, 73), 18: one("Type: Null", 772, 74, 74)}; fight._records = lambda: R4; fight._command_up = lambda l: any(i["text"] == "FIGHT" for i in l)
+corners = [P("Rockruff", 308, 12), P("Cha", 41, 208), P("Type: Null", 41, 12), P("Torracat", 308, 208)]; ui.scan = lambda *a: corners; page = []; fight._far = lambda: page
+page[:] = [low("FIGHT", 250, 120)]; b = fight.state(); assert b["menu"] == "command" and b["foes"] == [dict(name="Type: Null", hp_ratio=1.0), dict(name="Rockruff", hp_ratio=.5), dict(name="Torracat", hp_ratio=1.0)] and [m["name"] for m in b["mine"]] == ["Cha"], b
+page[:] = [low("Type: Null", 80, 60), low("Rockruff", 240, 60), low("Cha", 80, 150), low("Torracat", 240, 150)]; b = fight.state(); q = fight._targets(fight.look(), b); assert b["menu"] == "target" and [i["text"] for i in q if i["theirs"]] == [f["name"] for f in b["foes"]] == ["Type: Null", "Rockruff", "Torracat"] and q[-1]["text"] == "Cha", (b, q)
+print("battle royal ok")

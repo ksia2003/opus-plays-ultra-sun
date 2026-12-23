@@ -12,11 +12,11 @@ _far = ui.Near(((0x31200000, 0x33000000),)); _double = [-1e9]      # _double: wh
 
 
 def look():
-    """What the battle shows. With two of ours out the lower screen's words, the moves too, stand further up in memory than in a single battle (12-23)."""
+    """What the battle shows. With two of ours out, or in a Battle Royal, the lower screen's words, the moves too, stand further up in memory than in a single battle (12-23)."""
     s = ui.scan(UI)
     if any(i["screen"] == "bottom" for i in s): return s
     ours = {p["name"] for p in G.party()}
-    if sum(i["screen"] == "top" and i["y"] > 150 and i["text"] in ours for i in s) > 1: _double[0] = time.time()
+    if sum(i["screen"] == "top" and i["y"] > 150 and i["text"] in ours for i in s) > 1 or _royal(s, _records()): _double[0] = time.time()
     return s + _far() if time.time() - _double[0] < 600 else s
 
 
@@ -48,15 +48,24 @@ def foes(): return [r for i, r in _records().items() if i >= 12]
 def bag_rows(low): return [i for i in low if (i["x"] == 235 and 40 <= i["y"] <= 220) or (i["x"] == 237 and i["y"] < 205)]      # Sun, Ultra Sun
 
 
+PLATES = ((41, 12), (308, 12), (41, 208), (308, 208))      # the names in a Battle Royal: one in each corner, ours at the lower left
+
+
+def _royal(s, rec):
+    """Four sides, everybody against everybody: only then does a name stand in the upper left corner. The place a partner has in the table is a foe's then."""
+    names = {r["name"] for r in rec.values()}; return any(i["screen"] == "top" and (i["x"], i["y"]) == PLATES[0] and i["text"] in names for i in s)
+
+
 def state(s=None):
     """None when no battle is on. menu: command, moves, party, party_forced, switch_offer, bag, balls, learn, choice or None (animation)."""
-    s = look() if s is None else s; rec = _records(); theirs = [r for i, r in rec.items() if i >= 12]
+    s = look() if s is None else s; rec = _records(); top = [i for i in s if i["screen"] == "top"]; royal = _royal(s, rec); theirs = [r for i, r in rec.items() if i >= (6 if royal else 12)]
     if not rec: return None
-    top = [i for i in s if i["screen"] == "top"]; low = [i for i in s if i["screen"] == "bottom"]; t = [i["text"].replace("\n", " ") for i in low]
+    low = [i for i in s if i["screen"] == "bottom"]; t = [i["text"].replace("\n", " ") for i in low]
     msg = " ".join(i["text"].replace("\n", " ") for i in sorted(top, key=lambda i: i["y"]) if i["x"] < 20 and i["y"] > 185 and len(i["text"]) > 5 and i["w"] > 200)
-    ours, others = {r["name"] for i, r in rec.items() if 6 <= i < 12} | {p["name"] for p in G.party()}, {r["name"] for r in theirs}      # with two on a side the plates need not stand where a single one does: a name tells
+    ours, others = {r["name"] for i, r in rec.items() if 6 <= i < 12 and not royal} | {p["name"] for p in G.party()}, {r["name"] for r in theirs}      # with two on a side the plates need not stand where a single one does: a name tells
     foes = [i["text"] for i in sorted(top, key=lambda i: i["x"]) if (i["y"] < 60 and i["x"] > 200 or i["y"] < 100 and i["text"] in others) and len(i["text"]) > 2 and not i["text"].isdigit()]
     mine = [i["text"] for i in top if (i["y"] > 150 or i["y"] > 100 and i["text"] in ours) and i["w"] < 200 and len(i["text"]) > 2 and not i["text"].isdigit()]
+    if royal: foes, mine = ([i["text"] for i in sorted(top, key=lambda i: (i["y"] > 100, i["x"])) if (i["x"], i["y"]) in PLATES and (i["x"], i["y"]) != PLATES[2] and i["text"] in others], [i["text"] for i in top if (i["x"], i["y"]) == PLATES[2] and i["text"] in ours])
     if any(LEARN.search(i["text"]) for i in s): kind = "learn"      # its page of moves looks like the one for fighting
     elif any("Move info" in x for x in t): kind = "moves"
     elif any(x.startswith(("Choose a Pok", "Which Pok")) for x in t) or "Switch" in t: kind = "party"
@@ -197,8 +206,8 @@ def _watch_fallen(zero):
 
 def _targets(s, b, theirs=None):
     """The names to pick from when more than one can be hit: the foes from left to right, then our own side."""
-    name = lambda x: x["name"] if isinstance(x, dict) else x; ours = {name(x) for x in b["mine"]} | {p["name"] for p in G.party()} | {r["name"] for i, r in _records().items() if 6 <= i < 12}
-    them = {name(x) for x in b["foes"]} | {x["name"] for x in (foes() if theirs is None else theirs) if x["hp"]}
+    name = lambda x: x["name"] if isinstance(x, dict) else x; rec = _records(); ours = {name(x) for x in b["mine"]} | {p["name"] for p in G.party()} | {r["name"] for i, r in rec.items() if 6 <= i < 12 and not _royal(s, rec)}
+    them = {name(x) for x in b["foes"]} | {x["name"] for x in ([r for i, r in rec.items() if i >= (6 if _royal(s, rec) else 12)] if theirs is None else theirs) if x["hp"]}
     q = [dict(i, theirs=i["text"] in them and (i["text"] not in ours or i["y"] < 110)) for i in s if i["screen"] == "bottom" and i["text"] in ours | them]      # one name on both sides: the foes stand in the upper row
     return sorted(q, key=lambda i: (not i["theirs"], i["x"], i["y"]))
 
