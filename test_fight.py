@@ -131,7 +131,7 @@ party[:] = [dict(key=1, name="Cha", species=701, hp=91, max_hp=91, level=29, mov
 R4 = {0: one("Hawlucha", 701, 91, 91), 6: one("Rockruff", 744, 25, 50), 12: one("Torracat", 726, 73, 73), 18: one("Type: Null", 772, 74, 74)}; fight._records = lambda: R4; fight._command_up = lambda l: any(i["text"] == "FIGHT" for i in l)
 corners = [P("Rockruff", 308, 12), P("Cha", 41, 208), P("Type: Null", 41, 12), P("Torracat", 308, 208)]; ui.scan = lambda *a: corners; page = []; fight._far = lambda: page
 page[:] = [low("FIGHT", 250, 120)]; b = fight.state(); assert b["menu"] == "command" and b["foes"] == [dict(name="Type: Null", hp_ratio=1.0), dict(name="Rockruff", hp_ratio=.5), dict(name="Torracat", hp_ratio=1.0)] and [m["name"] for m in b["mine"]] == ["Cha"], b
-page[:] = [low("Type: Null", 80, 60), low("Rockruff", 240, 60), low("Cha", 80, 150), low("Torracat", 240, 150)]; b = fight.state(); q = fight._targets(fight.look(), b); assert b["menu"] == "target" and [i["text"] for i in q if i["theirs"]] == [f["name"] for f in b["foes"]] == ["Type: Null", "Rockruff", "Torracat"] and q[-1]["text"] == "Cha", (b, q)
+page[:] = [low("Gladion", 40, 93, 50), low("The Royal", 196, 93, 50), low("Herta", 40, 197, 50), low("Hau", 196, 197, 50), low("Type: Null", 82, 56, 50), low("Rockruff", 237, 56, 50), low("Cha", 82, 160, 50), low("Torracat", 237, 160, 50)]; b = fight.state(); q = fight._targets(fight.look(), b); assert b["menu"] == "target" and [i["text"] for i in q if i["theirs"]] == [f["name"] for f in b["foes"]] == ["Type: Null", "Rockruff", "Torracat"] and q[-1]["text"] == "Cha", (b, q)
 print("battle royal ok")
 from PIL import Image as I_, ImageDraw as D_
 def lower(left, bag, dim=1.0):                                                                                          # the four buttons as flat colours, taken from the recording
@@ -140,3 +140,6 @@ importlib.reload(fight)
 for left, bag, dim, up in (((90, 200, 60), (230, 170, 40), 1, True), ((124, 212, 51), (64, 221, 182), 1, True), ((124, 212, 51), (64, 221, 182), .45, False), ((90, 200, 60), (230, 170, 40), .45, False)):
     fight.menu.picture = lambda: lower(left, bag, dim); assert fight._command_up([]) == up, (left, bag, dim)
 print("command buttons ok")
+fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); fight._records = lambda: R4; fight._command_up = lambda l: False; fight._far = lambda: page; fight.press = lambda b, h=0: PRESSED.append(b); fight.Ear.learn = lambda self, s: []
+page[:] = [low("Something new", 100, 100)]; t = clock[0]; r = fight._resolve(None, 150); assert r["outcome"] == "other_screen" and "Something new" in r["text"] and clock[0] - t < 40, (r, clock[0] - t)      # an unknown page is handed over, not stared at
+print("unknown page ok")

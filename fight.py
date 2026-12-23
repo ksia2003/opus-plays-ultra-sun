@@ -71,7 +71,7 @@ def state(s=None):
     elif any(x.startswith(("Choose a Pok", "Which Pok")) for x in t) or "Switch" in t: kind = "party"
     elif any(ASK.match(x) for x in t): kind = "choice"
     elif "Poké Balls" in t: kind = "balls"
-    elif bag_rows(low) and not _command_up(low): kind = "bag"
+    elif bag_rows(low) and not royal and not _command_up(low): kind = "bag"      # a Battle Royal has none, and its page of targets puts two names where a bag has its rows
     elif "Yes" in t or any(i["text"] == "Yes" for i in top): kind = "choice"
     else: kind = "command" if _command_up(low) else None
     known = {N["moves"][k] for p in G.party() for k in p["moves"]}
@@ -228,7 +228,7 @@ def _note(log, m):
 
 
 def _watch(asked, wait, target, ear, log):
-    last, t0, gone, still, zero = "", time.time(), 0, 0, {}
+    last, t0, gone, still, zero = "", time.time(), 0, 0, {}; same, since = None, time.time()
     while time.time() - t0 < wait:
         s = look(); no = [x for x in (i["text"].replace("\n", " ") for i in s) if NO.match(x)]
         if no:                                       # the ball or the item stays in the bag: read the reason, and go back to where the turn is chosen
@@ -236,6 +236,8 @@ def _watch(asked, wait, target, ear, log):
             if b and b["menu"] == "command": return dict(outcome="not_allowed", asked=asked, said=no, log=log)
             return dict(outcome="question", asked=asked, said=no, log=log, text=b["text"] if b else no)
         b = state(s); heard = ear.take()
+        now = (b and b["menu"], sorted((i["screen"], i["text"]) for i in s)); since = since if now == same and not heard else time.time(); same = now
+        if b and time.time() - since > 25: return dict(outcome="other_screen", asked=asked, log=log, menu=b["menu"], text=[i["text"].replace("\n", " ") for i in s], how="nothing has moved for a while: a page these commands do not know. see() shows it; press(), tap() and tap_text() work it")
         for m in heard + ear.learn(s): _note(log, m)
         if b and not b["foes"] and not b["mine"] and not b["message"] and b["menu"] is None: b = None      # the records outlive the battle
         if b is None:
