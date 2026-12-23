@@ -229,12 +229,20 @@ def _pick_bag_target(slot, see=None):
 
 def use_item(name, slot=None):
     """Use a bag item in the field, on party member slot (1-6) if it asks for one."""
-    _, err = _open_item(name)
+    count = lambda: dict(sum(bag().values(), [])).get(name, 0); had = count(); _, err = _open_item(name)
     err = err or _action("Use this item")
     if err: close_all(); return err
     said, before, t0, chosen, again = [], G.party(), time.time(), False, 0
     time.sleep(.6)
     while time.time() - t0 < 25:
+        if name.startswith("Roto ") and not said and count() < had:      # gone without asking for anybody: a Rotom Power leaves the bag and says so in the field (12-23: 30 s and "no_effect" for one that worked)
+            t1 = time.time()
+            while time.time() - t1 < 8:
+                w = G.windows()
+                if w: said += [t for t in [" ".join(w[-1]).replace("\n", " ")] if t not in said]; press("A", .1); time.sleep(.5)
+                elif said and in_field(): break
+                else: time.sleep(.2)
+            break
         s = ui.scan(MENU) if chosen else look(); low = texts(s, "bottom")      # what is said after the choice can stand outside the stretch the quick look has settled on
         yes = [i for i in s if i["text"] == "Yes"]
         if yes and chosen and name.endswith(" Z"): ui.tap(yes[0]["x"], yes[0]["y"]); time.sleep(.9); continue      # "already holding ...: swap them?"
@@ -264,7 +272,7 @@ def use_item(name, slot=None):
         time.sleep(.2)
     after = G.party(); close_all()
     ch = [dict(slot=i + 1, name=a["name"], hp=[b["hp"], a["hp"]], level=[b["level"], a["level"]], **({"holds": N["items"][a["item"]] if a["item"] else None} if b.get("item") != a.get("item") else {})) for i, (b, a) in enumerate(zip(before, after)) if any(b.get(k) != a.get(k) for k in ("hp", "level", "pp", "moves", "item"))]
-    return dict(outcome="used" if ch or any("no" not in m and "won" not in m for m in said) else "no_effect", said=said, changed=ch, left=dict(sum(bag().values(), [])).get(name, 0))
+    return dict(outcome="used" if ch or count() < had or any("no" not in m and "won" not in m for m in said) else "no_effect", said=said, changed=ch, left=count())
 
 
 def teach(tm, slot, forget=None):

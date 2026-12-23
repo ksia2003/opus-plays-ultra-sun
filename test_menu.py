@@ -123,6 +123,15 @@ def candy(evolves):
 r, st = candy(True); assert r["outcome"] == "event_started" and "evolving" in r["text"][0] and not st["closed"], (r, st)
 r, st = candy(False); assert r["outcome"] == "used" and st["closed"], (r, st)
 print("candy ok")
+# a Rotom Power: asks for nobody, leaves the bag, speaks in the field
+def power(starts):
+    st = dict(page="menu", n=1); clock[0] = 0.0
+    menu.look = ui.scan = lambda *r, **k: (sleep(.02), [low("Use this item", 295, 139)] if st["page"] == "menu" else [])[1]; menu._open_item = lambda n: (True, None); menu.close_all = lambda: True; menu._action = lambda l: st.update(page="talk", n=0) if starts else st.update(page="field")
+    menu.bag = lambda: dict(rotom=[("Roto Exp. Points", st["n"])] if st["n"] else []); G.windows = lambda *a, **k: [["Your Pokémon will receive", "extra Exp. Points now!"]] if st["page"] == "talk" else []; menu.press = lambda b, h=0: st.update(page="field") if b == "A" else None
+    menu.in_field = lambda: st["page"] == "field"; G.party = lambda: [dict(name="Aria", hp=9, level=9, pp=[1], moves=[1])]; return menu.use_item("Roto Exp. Points")
+r = power(True); assert r["outcome"] == "used" and "extra Exp" in r["said"][0] and r["left"] == 0 and clock[0] < 5, (r, clock)
+r = power(False); assert r["outcome"] == "no_effect" and r["left"] == 1, r
+print("rotom power ok")
 # a trainer has walked up: no menu is opened, nothing is touched
 import importlib; importlib.reload(menu); hit = []; ck = [0.0]; menu.time = type("T", (), dict(time=staticmethod(lambda: ck[0]), sleep=staticmethod(lambda x: ck.__setitem__(0, ck[0] + x))))
 menu.press = lambda b, h=0: hit.append(b); ui.tap = lambda x, y: hit.append((x, y)); menu.tiles_open = lambda: False; menu.in_field = lambda: False; G.afoot = lambda: False; G.battle = lambda: dict(menu="command"); ui.scan = lambda *a, **k: [dict(text="Archen", x=308, y=12, screen="top", w=60, h=16)]
