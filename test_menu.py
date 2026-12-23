@@ -32,9 +32,9 @@ for misses in (0, 1, 2):
     for deaf in (0, 1, 2):
         r, st = run(misses, deaf); assert r["outcome"] == "used" and all(t == (295, 139) for t in st["taps"]) and len(st["taps"]) == misses + 1, (misses, deaf, r, st)
 
-def bag_opens(first):
+def bag_opens(first, lost=0, at=None):
     """The bag comes up on one pocket; the item lies in another. An empty pocket shows no SORT."""
-    st = dict(tab=None, pressed=[]); clock[0] = 0.0; top = lambda t, x, y, w=100: dict(low(t, x, y), screen="top", w=w)
+    st = dict(tab=None, pressed=[], taps=[]); clock[0] = 0.0; top = lambda t, x, y, w=100: dict(low(t, x, y), screen="top", w=w)
     menu.bag = lambda: dict(medicine=[("Potion", 5), ("Antidote", 1)], berries=[])
     def look(*r, **k):
         sleep(.02)
@@ -42,11 +42,15 @@ def bag_opens(first):
         if st["tab"] == "berries": return [top("Berries", 200, 14), top("MONEY", 6, 202), low("Empty", 230, 120)]
         return [top("Medicine", 200, 14), top("SORT", 180, 228), top("MONEY", 6, 202), top("Potion", 200, 42, 240), low("Potion", 237, 18)]
     menu.look = ui.scan = look; menu.tiles_open = lambda: True; menu._tile = lambda n: st.update(tab=first); menu.close_all = lambda: st.update(tab=None)
-    ui.tap = lambda x, y: st.update(tab="medicine" if x == menu.POCKETS["medicine"][2] else st["tab"]); menu.press = lambda b, h=0: st["pressed"].append(b)
+    ui.tap = lambda x, y: (st["taps"].append(x), st.update(tab="medicine") if abs(x - (at or menu.POCKETS["medicine"][2])) < 8 and len(st["taps"]) > lost else None); menu.press = lambda b, h=0: st["pressed"].append(b)
     return REAL_OPEN("Potion"), st
 import os
 if menu.POCKETS:
     for first in ("medicine", "berries"): r, st = bag_opens(first); assert r == (True, None) and st["pressed"] == ["A"], (first, r, st)
+    r, st = bag_opens("berries", lost=1); assert r == (True, None) and len(st["taps"]) == 2, (r, st)          # the first touch was lost
+    r, st = bag_opens("berries", at=134); assert r == (True, None) and st["taps"][-1] == 134, (r, st)        # the tab is somewhere else (12-23: Rotom Powers at 134, not 278)
+    r, st = bag_opens("berries", at=999); assert r[1]["outcome"] == "pocket_did_not_open" and clock[0] < 25, (r, clock)
+    assert menu.POCKETS["rotom"][2] == 134
 
 def crystal():
     """The words after the choice are only in the full look, and there is a question about swapping."""

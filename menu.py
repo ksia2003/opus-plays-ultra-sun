@@ -9,7 +9,7 @@ from addr import A
 
 N = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "names.json"), encoding="utf-8"))
 BAG = A.BAG
-POCKETS = {k: (*v, dict(medicine=158, items=183, tms=206, berries=230, key=254, z=302, rotom=278)[k]) for k, v in A.POCKETS.items()}      # offset, slots, x of the tab
+POCKETS = {k: (*v, dict(medicine=158, items=183, tms=206, berries=230, key=254, z=302, rotom=134)[k]) for k, v in A.POCKETS.items()}      # offset, slots, x of the tab
 TITLES = dict(medicine="Medicine", items="Items", tms="TMs", berries="Berries", key="Key Items", z="Z-Crystals", rotom="Rotom Powers")
 TILES = dict(pokemon=(88, 57), pokedex=(230, 57), bag=(88, 113), save=(230, 113))
 
@@ -162,8 +162,11 @@ def _open_item(name):
     b = bag(); pocket = next((k for k, v in b.items() if any(n == name for n, _ in v)), None)
     if not pocket: return None, dict(outcome="not_in_bag")
     if not open_tile("bag", _bag_up): return None, dict(outcome="bag_did_not_open", **({} if G.afoot() else {"why": "we are not standing in the field: a battle or an event is on"}), screen=texts(ui.scan())[:14])
-    ui.tap(POCKETS[pocket][2], A.TAB_Y)
-    if not wait(lambda s: TITLES[pocket] in texts(s, "top") or any(b[pocket][0][0] == t for t in texts(s, "bottom")), 3): return None, dict(outcome="pocket_did_not_open", pocket=pocket)
+    x = POCKETS[pocket][2]; there = lambda s: TITLES[pocket] in texts(s, "top") or any(b[pocket][0][0] == t for t in texts(s, "bottom"))
+    for tab in (x, x, *(t for t in range(110, 303, 24) if abs(t - x) > 6)):      # a touch can be lost; past two of them the tab is not where we think, so every one is looked at
+        ui.tap(tab, A.TAB_Y)
+        if wait(there, 1.5): break
+    else: return None, dict(outcome="pocket_did_not_open", pocket=pocket)
     order = [n for n, _ in b[pocket]]; time.sleep(.3)
     for _ in range(12):
         head = [i["text"] for i in look() if i["screen"] == "top" and 40 <= i["y"] <= 50 and i["w"] > 200]
