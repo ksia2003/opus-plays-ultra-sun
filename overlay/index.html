@@ -22,16 +22,17 @@ body.preview { background: #54708a; }
 .mon .hp i { display: block; height: 100%; }
 .mon.down img { filter: grayscale(1) brightness(.55); }
 .mon.none img { left: 50%; top: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; opacity: .3; }
-#bar { display: flex; align-items: stretch; height: 42px; gap: 6px; }
+#bar { position: absolute; left: 0; top: 102px; width: 1280px; display: flex; align-items: stretch; height: 42px; gap: 6px; background: var(--bg); }      /* under the game and under the column beside it */
 #clock { background: #fff; color: #1f3fbf; font: 700 33px/42px "Galmuri11"; letter-spacing: 1px; padding: 0 12px; white-space: nowrap; flex: none; width: 620px; display: flex; }      /* wide enough for "xhigh" and $999.99, so that it never moves */
 #clock .d { display: inline-block; width: .62em; text-align: center; }
 #clock > span + span { margin-left: 10px; } #clock > span:last-child { margin-left: auto; }
-#rip { flex: 1; min-width: 0; display: flex; align-items: center; background: var(--panel); padding-left: 12px; overflow: hidden; }
-#rip b { flex: none; font: 700 22px/42px "Galmuri11"; color: #ff8a8a; margin-right: 9px; } #rip .n { flex: none; font: 700 22px/42px "Galmuri11"; color: var(--dim); }
-#rip .g { position: relative; flex: 1; height: 42px; margin-left: 6px; } #rip img { position: absolute; top: -8px; width: 56px; height: 56px; image-rendering: pixelated; filter: grayscale(1) brightness(.85); }
+#rest2 { flex: 1; min-width: 0; display: flex; gap: 6px; }
+.set { min-width: 0; display: flex; align-items: center; background: var(--panel); padding-left: 9px; overflow: hidden; }
+.set b { flex: none; font: 700 20px/42px "Galmuri11"; color: #ff8a8a; margin-right: 7px; } .set.box b { color: #7fd8ff; } .set .n { flex: none; font: 700 20px/42px "Galmuri11"; color: var(--dim); }
+.set .g { position: relative; flex: none; height: 42px; margin: 0 4px 0 3px; } .set img { position: absolute; top: -4px; width: 48px; height: 48px; image-rendering: pixelated; } .set.rip img { filter: grayscale(1) brightness(.85); }
 #rules { position: absolute; left: 10px; top: 3px; height: 28px; z-index: 4; font: 22px/28px "Galmuri11"; color: #ff5b5b; white-space: nowrap; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000, 0 2px 0 #000; }
 #fps { position: absolute; right: 330px; top: 3px; height: 28px; z-index: 4; font: 700 22px/28px "Galmuri11"; color: #fff; white-space: nowrap; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000, 0 2px 0 #000; }
-#side { position: absolute; left: 960px; top: 240px; width: 320px; height: 480px; background: var(--bg); padding: 6px 0 0 6px; display: flex; flex-direction: column; gap: 6px; }
+#side { position: absolute; left: 960px; top: 240px; width: 320px; height: 438px; background: var(--bg); padding: 6px 0 6px 6px; display: flex; flex-direction: column; gap: 6px; }
 #think { min-height: 132px; max-height: 312px; flex: none; padding: 10px 12px; background: var(--panel); overflow: hidden; }
 #think img { float: left; width: 66px; height: 72px; margin: -4px 8px 0 -6px; object-fit: contain; }
 #think div { font: 18px/1.5 "Galmuri9"; word-break: keep-all; overflow-wrap: anywhere; }
@@ -63,7 +64,7 @@ body.preview { background: #54708a; }
 <div id="board"></div>
 <div id="poll"></div>
 <div id="rest"><img src="img/pet/waiting/00.png" width="132" height="144" alt="">Back in a moment</div>
-<div id="foot"><div id="party"></div><div id="bar"><div id="clock"></div><div id="rip"></div></div></div>
+<div id="foot"><div id="party"></div><div id="bar"><div id="clock"></div><div id="rest2"></div></div></div>
 <div id="side"><div id="think"><img id="pet" alt=""><div id="line"></div></div><div id="tools"></div></div>
 <script>
 "use strict";
@@ -106,9 +107,11 @@ function card(m) {
   const [a, b] = m.hp.split("/").map(Number), r = b ? a / b : 0, c = r > .5 ? "#5fd38d" : r > .2 ? "#ffd166" : "#ff6b6b";
   return `<div class="mon${a ? "" : " down"}"><img src="img/mon/${m.dex | 0}.png" onerror="this.src='img/ball.png'"><div class="nm">${esc(m.name || "")}</div><div class="lv">Lv${m.level | 0}</div><div class="num">${a}/${b}</div><div class="hp"><i style="width:${r * 100}%;background:${c}"></i></div></div>`;
 }
-function rip(all) {                                 // those who fell, in the order they fell; many of them stand closer together
-  const w = 236, step = Math.min(42, all.length > 1 ? (w - 52) / (all.length - 1) : 42);
-  return `<b>RIP</b><span class="n">${all.length}</span><div class="g">${all.map((m, i) => `<img src="img/mon/${m.dex | 0}.png" style="left:${Math.round(i * step)}px" alt="">`).join("")}</div>`;
+function sets(dead, box) {                           // left those who fell, right those who wait in the box; the more crowded one gets more room
+  const all = 654, label = (w, n) => 9 + w + 7 + 12.5 * String(n).length + 7, room = all - 6 - label(36, dead.length) - label(38, box.length), want = n => n ? 40 + (n - 1) * 34 : 0;
+  let a = want(dead.length), b = want(box.length); if (a + b > room) { const k = room / (a + b); a *= k; b = room - a; if (dead.length && a < 40) { b -= 40 - a; a = 40; } }
+  const row = (list, w) => { const step = list.length > 1 ? Math.min(34, (w - 40) / (list.length - 1)) : 0; return `<div class="g" style="width:${Math.round(w)}px">${list.map((m, i) => `<img src="img/mon/${m.dex | 0}.png" style="left:${Math.round(i * step) - 4}px" alt="">`).join("")}</div>`; };
+  return `<div class="set rip"><b>RIP</b><span class="n">${dead.length}</span>${row(dead, a)}</div><div class="set box" style="flex:1"><b>Box</b><span class="n">${box.length}</span>${row(box, b)}</div>`;
 }
 function fit() {                                    // a long thought takes room from the list below; past that it is rolled up slowly. The letters never shrink.
   const t = $("line"), b = $("think"); if (t._for === S.thought) return; t._for = S.thought; b.scrollTop = 0; t._since = Date.now();
@@ -122,7 +125,7 @@ function draw() {
   const age = Date.now() / 1000 - S.at, run = !S.rest, sec = Math.max(0, Math.floor(S.clock + (run ? Math.min(age, 900) : 0))), p = n => String(n).padStart(2, "0");
   put($("clock"), `<span>${digits(`${p(Math.floor(sec / 3600))}:${p(Math.floor(sec / 60) % 60)}:${p(sec % 60)}`)}</span><span>${esc(S.model)}</span><span>${esc(S.effort)}</span><span>$${digits(S.usd.toFixed(2))}</span>`);
   put($("party"), Array.from({ length: 6 }, (_, i) => card(S.party[i])).join(""));
-  put($("rip"), rip(S.fallen || []));
+  put($("rest2"), sets(S.fallen || [], S.boxed || []));
   put($("line"), esc(S.thought || "")); fit(); roll(); put($("tools"), tools()); trim();
   const B = S.board, P = S.plan && S.plan.until > Date.now() / 1000 ? S.plan : null; $("board").classList.toggle("on", !!(B || P));
   if (B) put($("board"), `<h1>Strategy time</h1><div class="about">${esc(B.about)}</div><div class="all">${B.team.map(m => `<div class="one${m.fallen ? " down" : ""}"><img src="img/mon/${m.dex | 0}.png">${esc(m.name)} <span style="color:var(--dim)">Lv${m.level | 0}</span></div>`).join("")}</div>`);

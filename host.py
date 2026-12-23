@@ -687,7 +687,11 @@ def show(**k):
     except OSError: pass                         # the page is reading it this instant; the next change writes again
 
 
-def show_party(p): show(party=[dict(dex=m["species"], name=m["name"], level=m["level"], hp=f'{m["hp"]}/{m["max_hp"]}') for m in p], fallen=[dict(dex=m["species"], name=m["name"], level=m["level"]) for m in R.rules.dead.values()] if R.rules else [])
+def show_party(p):
+    one = lambda m: dict(dex=m["species"], name=m["name"]); more = {}
+    if R.rules: more["fallen"] = [one(m) for m in R.rules.dead.values()]
+    with contextlib.suppress(Exception): more["boxed"] = [one(m) for m in pcbox.boxed() if not (R.rules and str(m["key"]) in R.rules.dead)]
+    show(party=[dict(dex=m["species"], name=m["name"], level=m["level"], hp=f'{m["hp"]}/{m["max_hp"]}') for m in p], **more)
 
 
 def _keep(code):
