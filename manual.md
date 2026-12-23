@@ -64,6 +64,7 @@ Field
 - Other doors and exits work by walking onto the floor there, or by standing in front and pressing A: then an A mark shows above your head. The same mark shows for anything else you can examine.
 - `talk(id)`: walk up to that person and speak. Reads only the first line. If something else comes up on the way, it ends like a walk does.
 - `pick_up(id)`: fetch an item lying on the ground. `state.items` lists the ones in sight.
+- `fish()`: with the Fishing Rod, when the A mark is up at a fishing spot: casts once and reels in the moment something bites. `battle_started`, `picked_up`, `no_bite`, `too_late` or `no_fishing_spot_here`.
 - `area_map(reach=3500)`: attach a plan of the ground around you to the next input, including what is off screen. Black lines are walls, smaller z is up. Tall grass is not marked: look for it in the field picture, and pace well inside it rather than along its edge. In one place, one map is enough to plan several walks.
 - `stick(dx, dy, seconds, hold=None)`: push in a direction as seen on screen (dx right, dy up). For when pathfinding fails. `hold="B"` keeps a button down meanwhile, and `go(x, z, hold="B")` does the same: some Ride Pokémon dash or act only while B is held.
 

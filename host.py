@@ -4,7 +4,7 @@ One request a line of JSON over localhost TCP. A request id is answered from mem
 dropped connection never repeats a move.
 """
 import ast, base64, contextlib, ctypes, io, json, math, os, re, socketserver, subprocess, sys, threading, traceback
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 import boot
@@ -163,6 +163,24 @@ def enter(id):
     _afoot(); home = G.zone_number(); d = next((d for d in G.doors() if d["id"] == id), None); r = _settled(g.enter(id))
     if d and r["outcome"] == "scene_started" and d["leads"] != home and G.zone_number() == d["leads"] and not G.windows() and not _nowhere(r): r.update(outcome="new_area", place=_place())      # a border inside one map: we are led across, and stand only a few steps from where we were
     return r
+
+
+def _balloon():
+    """How much white stands over our head: the balloon with the ! is nearly all white, and is up for half a second at this speed."""
+    r, g, b = boot.strip(130, 340).crop((440, 0, 520, 210)).split(); t = lambda c, k: c.point(lambda v: 255 * (v > k)); return ImageChops.multiply(ImageChops.multiply(t(r, 205), t(g, 220)), t(b, 220)).histogram()[255]
+
+
+def fish():
+    """Cast once at the fishing spot in front of us (its A mark is up) and reel in the moment something bites."""
+    _afoot(); boot.press("A"); t0 = time.time(); time.sleep(.6); seen, bite = [], False
+    if menu.rotom_face() and not G.windows(): return dict(outcome="no_fishing_spot_here")
+    while time.time() - t0 < 8:
+        n = _balloon()
+        if len(seen) > 1 and n > sorted(seen)[len(seen) // 2] + 700: boot.press("A"); bite = True; break
+        seen.append(n)
+        if len(seen) % 3 == 0 and G.windows(): break
+    a = advance(40); said = a.get("log", []); got = any(re.search(r"found|obtained", t) for t in said)
+    return dict(outcome="battle_started" if a["outcome"] == "battle" else "picked_up" if got else a["outcome"] if a["outcome"] != "can_walk" else "too_late" if bite else "no_bite", said=said, **({"battle": a["battle"]} if a.get("battle") else {}))
 
 
 def roto_loto():
@@ -578,7 +596,7 @@ def use_item(name, slot=None):
     return dict(outcome="refused", why=no) if no else menu.use_item(name, slot)
 
 
-COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, enter=enter, report_problem=report_problem, roto_loto=roto_loto, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
+COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, enter=enter, report_problem=report_problem, roto_loto=roto_loto, fish=fish, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
                 move=_act(fight.move), switch=_act(fight.switch), item=_act(fight.item), ball=_act(fight.ball), run=_act(fight.run),
                 use_item=use_item, teach=menu.teach, give_item=menu.give_item, swap_party=menu.swap_party, ride=menu.ride, fly=menu.fly, save_game=menu.save_game,
                 heal=heal, shop=town.shop, pc=pc, boxes=boxes, bag=bag, party=party, note_write=note_write, story=story, ask_chat=ask_chat, strategy_time=strategy_time, plan_write=plan_write)

@@ -48,6 +48,7 @@ def say(name, args, result=None, team=(), place=None):
     if name == "enter": return dict(k="nav", t="Going through a door", d=(place or "A new place") if o == "new_area" else "It stays shut" if o == "door_did_not_open" else "")
     if name == "report_problem": return dict(k="talk", t="Calling the maintainer", d=_short(a[0]) if a else "")
     if name == "roto_loto": return dict(k="item", t="Trying the Roto Loto", d=", ".join(r.get("got") or {}))
+    if name == "fish": return dict(k="item", t="Fishing", d="A bite!" if o == "battle_started" else _best(r.get("said") or []) if o == "picked_up" else _short((r.get("said") or [""])[-1]))
     if name == "swap_party": q = r.get("party") or []; return dict(k="switch", t="Changing the order", d=f"{q[0]} leads" if q else "")
     if name == "type_name": return dict(k="note", t="Choosing a name", d=f"“{a[0]}”" if a else "")
     if name == "ride": return dict(k="run", t=f"Poké Ride: {a[0]}" if a else "Poké Ride", d="")

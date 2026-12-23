@@ -79,6 +79,17 @@ def screens():
     if im.size[0]==1280: return im.crop((0,0,960,576)),im.crop((960,0,1280,240))
     if im.size[0]==1920: return im.resize((960,576),Image.BILINEAR,(0,0,1440,864)),im.resize((320,240),Image.BOX,(1440,0,1920,360))
     k=im.size[0]/400; return im.crop((0,0,int(400*k),int(240*k))).resize((960,576)),im.crop((int(40*k),int(240*k),int(360*k),int(480*k))).resize((320,240))
+def strip(top,bottom):
+    """Rows top to bottom of the upper screen (of 576), 960 wide. In the broadcast's layout only those rows are fetched, for what has to be seen at once."""
+    from PIL import Image
+    r=rq(5,struct.pack("<2I",1,2),to=12,tries=1); w,h,z=struct.unpack("<3I",r[4:16]) if r and struct.unpack_from("<I",r)[0]==0 else (0,0,0)
+    if w!=1920: return screens()[0].crop((0,top,960,bottom))
+    a,b=top*3//2,bottom*3//2; at,end=a*w*3,b*w*3; d=b""
+    while at+len(d)<end:
+        c=rq(6,struct.pack("<2I",at+len(d),min(32768,end-at-len(d))))
+        if not c: raise RuntimeError("the picture broke off")
+        d+=c
+    return Image.frombytes("RGB",(w,b-a),d).resize((960,bottom-top),Image.BILINEAR,(0,0,1440,b-a))
 latest=[0,None]                      # when the meter last asked, and what it heard
 def meter(file,every=1.0,stop=lambda:False):
     """Runs in a thread of its own, on a socket of its own: how many frames a second the game draws, for the page, once a second. The emulator starts

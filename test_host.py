@@ -41,3 +41,15 @@ for balls, second, asked in ((0, no, 0), (3, dict(outcome="caught"), 0), (3, no,
     r = host._no_ball(dict(no), lambda: dict(second)); assert host.R.rules.asked == asked and ("note" in r) == bool(asked), (balls, second)
 host.R.rules = None
 print("refused balls ok")
+whites = host._balloon
+# fishing: reel in at the balloon, whatever the water glitters; and only once
+def cast(series, face=False, log=(), out="can_walk"):
+    st = dict(k=0, a=[]); host.boot.press = lambda b, h=0: st["a"].append((b, st["k"])); host.menu.rotom_face = lambda: face; host.G.windows = lambda *a: [["Nothing"]] if st["k"] >= len(series) else []
+    def balloon(): st["k"] += 1; clock[0] += .1; return series[min(st["k"], len(series)) - 1]
+    host._afoot, host._balloon, host.advance = lambda: None, balloon, lambda t: dict(outcome=out, log=list(log)); return host.fish(), st["a"]
+r, a = cast([396, 346, 374, 420, 1994, 1700], out="battle", log=["A wild Magikarp appeared!"]); assert r["outcome"] == "battle_started" and a == [("A", 0), ("A", 5)], (r, a)
+r, a = cast([396, 472, 288, 452, 501, 333], log=["Nothing seems to be biting..."]); assert r["outcome"] == "no_bite" and len(a) == 1, (r, a)
+r, a = cast([400] * 3 + [1400] * 3, log=["You reeled your line in too slow!"]); assert r["outcome"] == "too_late" and len(a) == 2, r
+r, a = cast([400], face=True); assert r["outcome"] == "no_fishing_spot_here", r
+im = Image.new("RGB", (960, 210), (40, 140, 130)); host.boot.strip = lambda a, b: im; assert whites() == 0; ImageDraw.Draw(im).rectangle((460, 70, 499, 109), fill=(240, 250, 250)); assert whites() == 1600
+print("fishing ok")
