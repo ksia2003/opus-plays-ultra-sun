@@ -149,3 +149,17 @@ def carpet(ground, want):
 for ground in ((212, 84, 24), (224, 88, 28), (60, 120, 60), (200, 40, 45), (240, 235, 220)):
     for want in range(3): carpet(ground, want)
 print("arrow on a carpet ok")
+
+# the question about a catch stands as a caption, with its answers on the lower screen, once they are up (12-23: Relic, Castello, Arachne)
+il3.reload(host); clock[0] = 0.0; host.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); told = dict(n=0, a=0)
+def foot(*a, sure=False, **k):
+    clock[0] += .05; told["n"] += 1; words = "Where do you want to send Arachne to?"[:4 * told["n"] + 8]; top = [dict(text=words, x=48, y=198, screen="top", w=200, h=16)]
+    return top + ([dict(text=t, x=159, y=57 + 40 * i, screen="bottom", w=99, h=9) for i, t in enumerate(["Add to your party", "Send to a Box", "See Arachne’s summary"])] if told["n"] > 14 and sure else [])
+ui.scan = foot; host.boot.press = lambda b, h=0: told.__setitem__("a", told["a"] + 1)
+log = []; r = host._captions(log); assert r and r["outcome"] == "question" and "Send to a Box" in r["text"] and told["a"] == 0 and log == ["Where do you want to send Arachne to?"], (r, told, log)
+said = ["Alola!", "Alola!", "Are you coming?", "Are you coming?", "Are you coming?", "The Alola", "The Alola", "", "", "", ""]; told["a"] = 0
+ui.scan = lambda *a, **k: [dict(text=said[min(told["a"] + told.get("k", 0), 10)], x=48, y=198, screen="top", w=200, h=16)] if said[min(told["a"], 10)] else []
+log = []; assert host._captions(log) is None and log == ["Alola!", "Are you coming?", "The Alola"], (log, told)      # a question to nobody, and a title without a stop, are read on
+print("caption question ok")
+host.G.actors = lambda p: [(8, (2260., 0., 5720.)), (9, (3000., 0., 5000.))]; r = host._in_the_way(dict(outcome="blocked", pos=[2253., -54., 5715.])); assert r["people_right_here"] == [8]; assert "people_right_here" not in host._in_the_way(dict(outcome="arrived", pos=[2253., -54., 5715.]))
+print("in the way ok")

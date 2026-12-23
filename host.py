@@ -169,8 +169,16 @@ def go(x, z, y=None, hold=None):
     h = _held(hold)
     if h is None: return dict(outcome="no_such_button", buttons=["B", "L", "R", "Y"])
     _afoot(); g.hold = h
-    try: return _settled(g.go(x, z, y))
+    try: return _in_the_way(_settled(g.go(x, z, y)))
     finally: g.hold = ()
+
+
+def _in_the_way(r):
+    """A walk that stuck says who stands right there: on a bridge or in a door it is mostly a person, and no way round will come of trying again."""
+    if r["outcome"] == "blocked" and r.get("pos"):
+        p = r["pos"]; near = [i for i, f in G.actors(G.np.array(p, float)) if math.hypot(f[0] - p[0], f[2] - p[2]) < 170]
+        if near: r["people_right_here"] = near
+    return r
 def walk_to(px, py): _afoot(); return _settled(g.walk_to(px / K, py / K))
 def talk(id): _afoot(); return _settled(g.talk(id))
 
@@ -277,7 +285,9 @@ def story(lines=60):
 
 
 def advance(seconds=150):
-    s = Scenes(); r = _advance(seconds, s); s.attach(); _tell(r.get("log")); return r
+    s = Scenes(); r = _advance(seconds, s); s.attach(); _tell(r.get("log"))
+    if any(re.match(r"You found TM", t) for t in r.get("log") or []): G.balls_seen.append((r["log"][-2:], G.nearest_things()))      # for the maintainer: which model a machine's ball has
+    return r
 
 
 def _add_line(log, panes, before):
@@ -298,6 +308,16 @@ def _caption(sure=True):
     t = " ".join(t); return t if len(t) > 3 else ""
 
 
+def _answers(words):
+    """The buttons on the lower screen that answer a question, or None. They come up a moment after the words, and what stood there before can still be read meanwhile."""
+    tries = 12 if re.search(r"want to send|to do with it", words) else 2
+    for k in range(tries):                           # the last look reads everything: the quick one misses a place that never held words
+        t = [i["text"].replace("\n", " ") for i in ui.scan(sure=k % 4 == 3 or k == tries - 1) if i["screen"] == "bottom"]
+        if sum(bool(fight.ASK.match(x)) or x in ("Yes", "No") for x in t) > 1: return t
+        time.sleep(.3)
+    return None
+
+
 def _captions(log):
     """Reads captions on as fast as they come, looking at nothing else. None when they are over."""
     said, same, bare = "", 0, 0
@@ -307,7 +327,10 @@ def _captions(log):
         bare = 0
         if c != said:
             said, same = c, 0
-            if not log or log[-1] != c: log.append(c)
+            if log and c.startswith(log[-1]): log[-1] = c
+            elif not log or log[-1] != c: log.append(c)
+            if c[-1] not in ".!?…♪”": time.sleep(.3); continue      # still being written: a press now can land on what comes after it
+        if c.endswith("?") and same == 0 and (t := _answers(c)): return dict(outcome="question", question=c, text=t)      # "Where do you want to send Arachne to?" stands here too, not in a window (12-23: answered with A five times)
         elif same > 25: return dict(outcome="other_screen", text=[c])      # pressing does nothing: something only a picture shows
         boot.press("A", .1); same += 1; time.sleep(.7)
         if "which photo" in c.lower(): time.sleep(2.5); return dict(outcome="choose_photo", how="Only pictures here: see() shows the faces. Move with the D-pad, A takes the one under the cursor.")
@@ -368,12 +391,8 @@ def _advance(seconds, scenes):
         else:
             same += 1
         if w[0][-1].rstrip().endswith("?"):          # the answers may be buttons on the lower screen ("Where do you want to send Echo to?"): A would take the first
-            asks = lambda t: sum(bool(fight.ASK.match(x)) or x in ("Yes", "No") for x in t) > 1; tries = 12 if re.search(r"want to send|to do with it", " ".join(w[0]).replace("\n", " ")) else 2
-            for k in range(tries):                   # they come up a moment after the words; what stood there before can still be read meanwhile. The last look reads everything: the quick one misses a place that never held words
-                t = [i["text"].replace("\n", " ") for i in ui.scan(sure=k % 4 == 3 or k == tries - 1) if i["screen"] == "bottom"]
-                if asks(t): break
-                time.sleep(.3)
-            if asks(t): return dict(outcome="question", question=" ".join(w[0]).replace("\n", " "), text=t, log=log)
+            t = _answers(" ".join(w[0]).replace("\n", " "))
+            if t: return dict(outcome="question", question=" ".join(w[0]).replace("\n", " "), text=t, log=log)
         if last == w[0] and same:
             if same > 9: return dict(outcome="other_screen", text=[i["text"].replace("\n", " ") for i in ui.scan()], log=log)      # A does not move it on: a page with buttons of its own
         boot.press("A", .08); t1 = time.time()

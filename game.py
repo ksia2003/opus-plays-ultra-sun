@@ -255,6 +255,21 @@ def items(p=None):
     return out
 
 
+balls_seen = []
+
+
+def nearest_things(n=3):
+    """The things of this map nearest to us, whatever they are: (model, still there, distance)."""
+    try:
+        mark, lo, size = A.THINGS; d = rd(lo, size) or b""; mark = struct.pack("<I", mark); p = pos(); out, i = [], -1
+        while (i := d.find(mark, i + 1)) >= 0:
+            if i % 4 or i + 0x60 > len(d): continue
+            there, x, y, z = struct.unpack_from("<I3f", d, i + 0x10); r = struct.unpack_from("<I", d, i + 0x4C)[0]; c = rd(r, 0x34) if 0x31000000 <= r < 0x34800000 else None
+            if c and all(map(math.isfinite, (x, z))): out.append((struct.unpack_from("<I", c, 0x30)[0], there, round(math.hypot(x - p[0], z - p[2]))))
+        return sorted(out, key=lambda t: t[2])[:n]
+    except (TypeError, struct.error): return []
+
+
 def zone_number():
     d = rd(A.ZONE, 2) if A.ZONE else None; return struct.unpack("<H", d)[0] if d else None
 

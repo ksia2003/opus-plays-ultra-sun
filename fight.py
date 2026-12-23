@@ -23,6 +23,8 @@ def look(sure=False):
 
 LEARN = re.compile(r"Forget a move|Forget!|Give up on|Keep old moves|Should a move be|to forget another move|stop learning|Which move", re.I)
 # the game's own words (its text files 12 and 123): questions answered on the lower screen without a Yes or No, and what it says when it will not have an item or a ball
+SPREAD = {"Icy Wind", "Rock Slide", "Razor Leaf", "Hyper Voice", "Dazzling Gleam", "Heat Wave", "Blizzard", "Swift", "Struggle Bug", "Disarming Voice", "Air Cutter", "Snarl", "Acid", "Bubble", "Powder Snow", "Muddy Water", "Twister", "Electroweb", "Incinerate", "Growl", "Leer", "Tail Whip", "String Shot",
+          "Sweet Scent", "Cotton Spore", "Poison Gas", "Razor Wind", "Eruption", "Water Spout", "Diamond Storm", "Core Enforcer", "Clanging Scales", "Land's Wrath", "Land’s Wrath"}      # they strike every foe and nobody else, whichever name is touched
 ASK = re.compile(r"^(Switch Pokémon|Keep Battling|Use Next Pokémon|Add to your party|Send to a Box( as is)?|Place in your Bag|Please select a Pokémon to swap.*)$")
 NO = re.compile(r"^(No! You can.t catch|It.s no good!|It.s impossible to aim|You can.t throw a Poké Ball|You can.t catch Necrozma|There is no room left in the PC|The item can.t be used on|Kukui.s words echoed)")
 COMMAND = dict(pokemon=(40, 75), bag=(40, 160), fight=(290, 120), run=(160, 222))
@@ -272,6 +274,7 @@ def _watch(asked, wait, target, ear, log):
             if b["menu"] == "target" and still > 4 or b["menu"] is None and b["text"] and m.startswith("What will") and still > 12:
                 if target is not None or [i["theirs"] for i in _targets(s, b)].count(True) == 1: s = look(True); b = state(s) or b      # who is number 2 depends on everybody having been seen
                 x = _targets(s, b)
+                if target is None and asked in SPREAD and own < 2 and x and x[0]["theirs"]: target = 1; own += 1
                 if target is None and [i["theirs"] for i in x].count(True) == 1 and own < 2: target = 1 + own * (len(x) - 1) if len(x) == 2 else 1; own += 1      # one foe left: that is whom it is for. When the page does not take it, the move is one we use on ourselves (Hone Claws, Roost)
                 if target is not None and (x := _targets(s, b)):
                     w = [i for i in x if i["text"] == target] if isinstance(target, str) else x[target - 1:target]
