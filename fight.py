@@ -134,7 +134,7 @@ def _command_up(low):
     """FIGHT red on the right, POKEMON green and BAG amber on the left, at full brightness."""
     if any(i["w"] > 60 for i in low): return False
     im = menu.picture(); red, green, amber = (ImageStat.Stat(im.crop(b)).mean for b in ((262, 60, 318, 185), (4, 50, 70, 105), (4, 135, 70, 190)))
-    return red[0] > 150 and red[0] > red[1] + 80 and green[1] > 110 and green[1] > green[0] + 30 and amber[0] > 120 and amber[0] > amber[2] + 70
+    return red[0] > 150 and red[0] > red[1] + 80 and green[1] > 110 and green[1] > green[0] + 30 and (amber[0] > 120 and amber[0] > amber[2] + 70 or amber[1] > 170 and amber[1] > amber[0] + 100)      # in a Battle Royal there is no bag: POKEMON fills the whole left side
 
 
 def _to_command(tmax=20):

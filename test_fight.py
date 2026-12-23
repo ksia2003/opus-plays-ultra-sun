@@ -133,3 +133,10 @@ corners = [P("Rockruff", 308, 12), P("Cha", 41, 208), P("Type: Null", 41, 12), P
 page[:] = [low("FIGHT", 250, 120)]; b = fight.state(); assert b["menu"] == "command" and b["foes"] == [dict(name="Type: Null", hp_ratio=1.0), dict(name="Rockruff", hp_ratio=.5), dict(name="Torracat", hp_ratio=1.0)] and [m["name"] for m in b["mine"]] == ["Cha"], b
 page[:] = [low("Type: Null", 80, 60), low("Rockruff", 240, 60), low("Cha", 80, 150), low("Torracat", 240, 150)]; b = fight.state(); q = fight._targets(fight.look(), b); assert b["menu"] == "target" and [i["text"] for i in q if i["theirs"]] == [f["name"] for f in b["foes"]] == ["Type: Null", "Rockruff", "Torracat"] and q[-1]["text"] == "Cha", (b, q)
 print("battle royal ok")
+from PIL import Image as I_, ImageDraw as D_
+def lower(left, bag, dim=1.0):                                                                                          # the four buttons as flat colours, taken from the recording
+    im = I_.new("RGB", (320, 240), (200, 240, 230)); d = D_.Draw(im); c = lambda *v: tuple(int(x * dim) for x in v); d.rectangle((262, 60, 318, 185), fill=c(240, 82, 117)); d.rectangle((4, 50, 70, 105), fill=c(*left)); d.rectangle((4, 135, 70, 190), fill=c(*bag)); return im
+importlib.reload(fight)
+for left, bag, dim, up in (((90, 200, 60), (230, 170, 40), 1, True), ((124, 212, 51), (64, 221, 182), 1, True), ((124, 212, 51), (64, 221, 182), .45, False), ((90, 200, 60), (230, 170, 40), .45, False)):
+    fight.menu.picture = lambda: lower(left, bag, dim); assert fight._command_up([]) == up, (left, bag, dim)
+print("command buttons ok")
