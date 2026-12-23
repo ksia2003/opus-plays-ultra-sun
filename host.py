@@ -282,9 +282,9 @@ def _add_line(log, panes, before):
     else: log.append((who + ": " if who else "") + " ".join(new))
 
 
-def _caption():
+def _caption(sure=True):
     """Speech shown as bare captions along the foot of the upper screen (the opening, some films), when nothing there is to be picked."""
-    s = ui.scan(sure=True); top = [i for i in s if i["screen"] == "top"]      # A is pressed on this: whether there is anything to pick must be certain
+    s = ui.scan(sure=sure); top = [i for i in s if i["screen"] == "top"]      # A is pressed on this: whether there is anything to pick must be certain
     if not top or any(i["y"] < 165 or i["text"] in ("Yes", "No") for i in top) or any(i["text"] in ("Yes", "No", "OK") for i in s): return ""
     t = [i["text"].replace("\n", " ") for i in sorted(top, key=lambda i: (i["y"], i["x"]))]
     if len(t) > 1 and min(i["y"] for i in top) < 185 and len(t[0]) <= 14: t[:2] = [t[0] + ": " + t[1]]        # a name plate sits above the words
@@ -323,20 +323,25 @@ def _advance(seconds, scenes):
         if not w:
             quiet += 1
             if quiet == 1: since = time.time()
-            if log and log[-1].startswith("Please select a Pokémon to swap") and (t := [i["text"].replace("\n", " ") for i in ui.scan()]) and "Choose a Pokémon." in t: return dict(outcome="other_screen", text=t, log=log)      # the team, to touch the one that makes room
-            if quiet % 3 == 2 and all(ui.find(x) for x in ("Next", "Cry", "Action")):      # the Pokedex page of a first catch
-                log.append(" | ".join(i["text"].replace("\n", " ") for i in ui.scan() if i["text"] not in ("Next", "Cry", "Action"))); boot.press("A", .1); time.sleep(1); quiet = 0; continue
-            if quiet % 3 == 2 and (t := [i["text"].replace("\n", " ") for i in ui.scan()]) and any(x.startswith("Which Pok") for x in t): return dict(outcome="other_screen", text=t, log=log)      # back in the bag after a candy: the player's turn
-            if quiet % 3 == 2 and _dex_page([i["text"] for i in ui.scan(sure=True)]): boot.press("A", .1); time.sleep(.8); since = time.time(); quiet = min(quiet, 5); dex += 1; quiet = 26 if dex > 8 else quiet; continue      # what evolved outside a battle is shown beside what it was (12-23: two minutes before a Gyarados)
+            if quiet % 3 == 2:                       # one look answers all of these; whatever leads to a press is made certain first
+                t = [i["text"].replace("\n", " ") for i in ui.scan()]
+                if "Choose a Pokémon." in t and log and log[-1].startswith("Please select a Pokémon to swap"): return dict(outcome="other_screen", text=t, log=log)      # the team, to touch the one that makes room
+                if any(x.startswith("Which Pok") for x in t): return dict(outcome="other_screen", text=t, log=log)      # back in the bag after a candy: the player's turn
+                if t.count("PP") >= 4: return dict(outcome="question", text=t, log=log, how="the list of moves is open: tap_text() the one to forget, or press B")
+                page = {"Next", "Cry", "Action"} <= set(t)      # the Pokedex page of a first catch
+                if page or _dex_page(t):             # and what evolved outside a battle, shown beside what it was (12-23: two minutes before a Gyarados)
+                    t = [i["text"].replace("\n", " ") for i in ui.scan(sure=True)]
+                    if {"Next", "Cry", "Action"} <= set(t): log.append(" | ".join(x for x in t if x not in ("Next", "Cry", "Action"))); boot.press("A", .1); time.sleep(1); quiet = 0; continue
+                    if _dex_page(t): boot.press("A", .1); time.sleep(.8); since = time.time(); dex += 1; quiet = 26 if dex > 8 else min(quiet, 5); continue
             if quiet >= 2 and G.pos().any() and G.CAM.get() is not None:
                 p = G.pos(); time.sleep(.2)                    # not while an event is walking us somewhere
                 if math.dist(G.pos(), p) < 1 and _free(): _afoot(); return dict(outcome="can_walk", log=log)
             if quiet >= 3 and quiet % 3 == 0:
-                if _caption():
+                if _caption(sure=False) and _caption():
                     r = _captions(log)
                     if r: return dict(r, log=log)
                     quiet = 0; continue
-            if quiet > (6 if ui.find("No") else 25) or time.time() - since > 12:                         # nothing to read and no control: show it instead of guessing
+            if quiet > 25 or quiet > 6 and quiet % 3 == 1 and ui.find("No") or time.time() - since > 12:                         # nothing to read and no control: show it instead of guessing
                 t = [i["text"].replace("\n", " ") for i in ui.scan()]
                 if t: return dict(outcome="question" if "Yes" in t and "No" in t else "other_screen", text=t, log=log)
                 if time.time() - since > 12: return dict(outcome="other_screen", text=[], log=log, how="nothing to read for a while and no sign whether you can move (it is so in the Festival Plaza): see() shows it")
@@ -681,7 +686,7 @@ def _count(party, r):
     keys = {str(m["key"]): m["name"] for m in party}; had = R.known
     if had is None: R.known = set(keys)
     else:
-        R.due += [f"{v} has joined" for k, v in keys.items() if k not in had]; R.known = had | set(keys)
+        R.due += [f"{v} has joined" for k, v in keys.items() if k not in had and not (R.rules and k in R.rules.owned)]; R.known = had | set(keys)
     if not R.rules or not party: return
     R.due += [f"{m['name']} has fallen" for m in party if m["hp"] == 0 and str(m["key"]) not in R.rules.dead]
     _judge(party, r)
@@ -862,7 +867,7 @@ def handle(q):
     elif op == "perf": out["perf"] = None if getattr(R, "gone", False) else boot.perf()
     if R.due and len(R.known or ()) < 3 and not (R.rules and R.rules.dead): R.due = []          # nothing to weigh up yet
     if op == "run" and not R.sheet and R.due and out["state"].get("scene") == "field":      # the team has changed: time to think it over, asked for or not
-        with contextlib.suppress(Exception): R.sheet = dict(about="; ".join(dict.fromkeys(R.due)), plan=plan_read(), **strategy.sheet(lambda m: bool(R.rules and R.rules.switch(m))))
+        with contextlib.suppress(Exception): R.sheet = dict(about="; ".join(dict.fromkeys(R.due)), by_itself=not any("fallen" in d for d in R.due), plan=plan_read(), **strategy.sheet(lambda m: bool(R.rules and R.rules.switch(m))))
     if op == "run" and R.sheet:
         out["strategy"] = R.sheet; R.due = []
         show(board=dict(about=R.sheet["about"], team=[dict(dex=m["species"], name=m["name"], level=m.get("level") or strategy.level(m), fallen=bool(R.rules and R.rules.switch(m))) for m in G.party() + pcbox.boxed()][:24]))

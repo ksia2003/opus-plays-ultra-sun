@@ -72,7 +72,7 @@ def wide(want):
 for o in ("The middle Marowak", "Show me again!", "The right Marowak"): assert wide(o) == o, (o, wide(o))
 print("long options ok")
 # a place without position, map or words: handed back, not waited for
-host.G.windows = lambda *a, **k: []; host.menu.rotom_face = lambda *a: None; host._fight = lambda: None; host.G.pos = lambda: __import__("numpy").zeros(3); host.G.banner = lambda *a: None; host.G.CAM.get = lambda *a: None; ui.scan = lambda *a, **k: (host.time.sleep(.05), [])[1]; ui.find = lambda *a, **k: []; host._caption = lambda: ""
+host.G.windows = lambda *a, **k: []; host.menu.rotom_face = lambda *a: None; host._fight = lambda: None; host.G.pos = lambda: __import__("numpy").zeros(3); host.G.banner = lambda *a: None; host.G.CAM.get = lambda *a: None; ui.scan = lambda *a, **k: (host.time.sleep(.05), [])[1]; ui.find = lambda *a, **k: []; host._caption = lambda sure=True: ""
 host.g = type("g", (), dict(place=None)); host.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); t = clock[0]; r = host._advance(150, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "other_screen" and clock[0] - t < 16, (r, clock[0] - t)
 print("plaza ok")
 # the first thing done in a battle is a ball: the look that tells it is wild comes first
@@ -90,3 +90,7 @@ assert after(["The opposing Natu fainted!", "You defeated Golfer Maile!"]) is No
 host.R.rules = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); host.R.rules.places["Lush Jungle"] = dict(species="Steenee", key="?Steenee", end="caught"); host.R.wild = False; host._begin = lambda: None; host._fight = lambda: dict(foes=[dict(name="Fomantis")]); host.fight._records = lambda: {}; host.G.party = lambda: []
 assert "first" in host._forbidden("ball", ("Quick Ball",)); host.R.rules = None
 print("late rules ok")
+# only somebody never owned before opens a strategy session, not one fetched from a box
+ru = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); ru.owned["7"] = dict(name="Volta", species=736); host.R.rules = ru; host.R.known = {"1"}; host.R.due = []; host._judge = lambda *a: None
+host._count([dict(key=1, name="Aria", hp=9), dict(key=7, name="Volta", hp=9), dict(key=8, name="Serenade", hp=9)], None); assert host.R.due == ["Serenade has joined"], host.R.due; host.R.rules = None
+print("joining ok")

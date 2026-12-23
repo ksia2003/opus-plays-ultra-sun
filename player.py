@@ -212,7 +212,7 @@ def main():
         if r.get("ask"):
             q = r["ask"]; v = poll.ask(q["question"], q["options"], q["seconds"], lambda **k: pc(dict(op="view", view=k)))
             message["chat_vote"] = dict(question=q["question"], votes=v) if v and any(v.values()) else dict(question=q["question"], outcome="no_votes" if v else "nobody_watching"); write(n=n, t=time.time(), kind="vote", question=q, votes=v)
-        if r.get("strategy"): message["strategy_time"] = dict(r["strategy"], how="The game waits. Think the whole team over against what lies ahead, decide, save the outcome with plan_write(), and carry it out."); wish = "max"
+        if r.get("strategy"): calm = r["strategy"].pop("by_itself", False); message["strategy_time"] = dict(r["strategy"], how="The game waits. Think the whole team over against what lies ahead, decide, save the outcome with plan_write(), and carry it out."); wish = "xhigh" if calm else "max"      # somebody new alone is no battle: three minutes of the deepest thought over it left the stream standing (12-23). A loss, and every session the player calls, gets all there is
         told.write_text(json.dumps([message, r["images"]], ensure_ascii=False))
         print("   ->", json.dumps(message, ensure_ascii=False)[:1500], flush=True); write(n=n, t=time.time(), kind="result", result=r.get("result"))
         if a.backup and time.time() - saved > 180 and r["state"].get("scene") == "field":

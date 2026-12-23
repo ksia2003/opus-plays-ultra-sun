@@ -377,7 +377,7 @@ def fly(name=None):
     """Fly by place name. Without a name, lists every place the map offers right now."""
     r = ride("Charizard")
     if r["outcome"] not in ("opened", "riding"): return r
-    if not wait(lambda s: [i for i in s if i["text"].startswith("Fly to")], 8, ui.scan): close_all(); return dict(outcome="fly_map_did_not_open", screen=r.get("screen"))
+    if not wait(lambda s: [i for i in s if i["text"].startswith(("Fly to", "Where would"))], 8, ui.scan): close_all(); return dict(outcome="fly_map_did_not_open", screen=r.get("screen"))
     found, isles = {}, set()
     asked = lambda: next((i["text"][7:].rstrip("?") for i in ui.scan() if i["text"].startswith("Fly to")), None)
 

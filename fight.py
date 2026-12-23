@@ -248,10 +248,11 @@ def _watch(asked, wait, target, ear, log):
             if gone > 4 and G.windows(): gone = 1000                  # people are talking again: the battle is over, the talk is advance()'s
             if gone == 1000 or gone > 4 and _back(): _double[0] = -1e9; return dict(outcome="battle_over", asked=asked, log=log, party=[dict(name=m["name"], level=m["level"], hp=m["hp"], max_hp=m["max_hp"]) for m in G.party()])
             if gone > 4:
-                all_ = ui.scan(sure=True); t = [i["text"].replace("\n", " ") for i in all_ if len(i["text"]) > 5]
+                all_ = ui.scan(); t = [i["text"].replace("\n", " ") for i in all_ if len(i["text"]) > 5]
                 if t and t[-1] not in log: log += [x for x in t if x not in log]
                 w = [i for i in all_ if i["text"] in ("Yes", "No") or LEARN.search(i["text"]) or ASK.match(i["text"].replace("\n", " "))]
                 if w: return dict(outcome="question", asked=asked, log=log, text=t)
+                if any(i["text"] in ("Yes", "No") or LEARN.search(i["text"]) or ASK.match(i["text"].replace("\n", " ")) for i in ui.scan(sure=True)): continue      # seen only by the whole look: its page is known from now on
                 press("A", .08)
             time.sleep(.3); continue
         left = None; m = b["message"]
