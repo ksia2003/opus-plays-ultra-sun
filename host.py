@@ -356,6 +356,7 @@ def _advance(seconds, scenes):
                 if n == w: break
             w = n or w
         else: w = G.windows(sure=True) or w
+        w = [x for x in w if not all(re.fullmatch(r"\$\s*[\d,]+", t.strip()) for t in x)] or w      # the purse beside a line about money is neither a speech nor a list, wherever it stands
         if len(w) > 1 and _list(w):
             R.options = _list(w); return dict(outcome="choice", question=" ".join(w[0]).replace("\n", " "), options=R.options, log=log)
         if w[0] != last: _add_line(log, w[0], last or []); last, same = w[0], 0
@@ -363,7 +364,7 @@ def _advance(seconds, scenes):
             same += 1
             if same > 9: return dict(outcome="other_screen", text=[i["text"].replace("\n", " ") for i in ui.scan()], log=log)      # A does not move it on: a page with buttons of its own
         boot.press("A", .08); t1 = time.time()
-        while time.time() - t1 < .35 and G.windows() == w: time.sleep(.03)      # the next page is there sooner than that, mostly
+        while time.time() - t1 < .35 and G.windows()[-1:] == w[-1:]: time.sleep(.03)      # the next page is there sooner than that, mostly
     return dict(outcome="time", log=log)
 
 

@@ -95,3 +95,8 @@ print("late rules ok")
 ru = nuzlocke.Rules(os_.path.join(tempfile.mkdtemp(), "n.json")); ru.owned["7"] = dict(name="Volta", species=736); host.R.rules = ru; host.R.known = {"1"}; host.R.due = []; host._judge = lambda *a: None
 host._count([dict(key=1, name="Aria", hp=9), dict(key=7, name="Volta", hp=9), dict(key=8, name="Serenade", hp=9)], None); assert host.R.due == ["Serenade has joined"], host.R.due; host.R.rules = None
 print("joining ok")
+# money received: the purse opens before the line, and is not the question
+import importlib as il2; il2.reload(host); pages = [[["$ 105,140"], ["You received $12,000!"]], [["$ 105,140"], ["Buy it?"], ["Yes", "No"]]]; st5 = dict(k=0); clock[0] = 0.0
+host.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); host.G.windows = lambda *a, **k: pages[st5["k"]] if st5["k"] < 2 else []; host.boot.press = lambda b, h=0: st5.__setitem__("k", st5["k"] + 1); host.menu.rotom_face = lambda *a: False
+r = host._advance(20, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "choice" and r["options"] == ["Yes", "No"] and r["question"] == "Buy it?" and r["log"] == ["You received $12,000!"], r
+print("purse ok")
