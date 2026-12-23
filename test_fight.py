@@ -143,3 +143,9 @@ print("command buttons ok")
 fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); fight._records = lambda: R4; fight._command_up = lambda l: False; fight._far = lambda: page; fight.press = lambda b, h=0: PRESSED.append(b); fight.Ear.learn = lambda self, s: []
 page[:] = [low("Something new", 100, 100)]; t = clock[0]; r = fight._resolve(None, 150); assert r["outcome"] == "other_screen" and "Something new" in r["text"] and clock[0] - t < 40, (r, clock[0] - t)      # an unknown page is handed over, not stared at
 print("unknown page ok")
+# a move for ourselves while one foe stands on a page of targets: the page does not take the foe, so it is confirmed on our own
+party[:] = [dict(key=1, name="Cha", species=701, hp=94, max_hp=94, level=30, moves=[468], pp=[15])]; fight._records = lambda: {0: one("Hawlucha", 701, 94, 94), 12: one("Cubone", 104, 40, 89)}
+ui.scan = lambda *a: [P("Cubone", 308, 12), P("Cha", 41, 208)] + ([] if done else [low("Cubone", 240, 60, 50), low("Cha", 80, 150, 50)]); fight._far = lambda: []; importlib.reload; done = []; touched = []
+def touch(x, y): touched.append((x, y)); (x, y) == (80, 150) and done.append(1)
+ui.tap = touch; fight._command_up = lambda l: bool(done); t = clock[0]; r = fight._resolve("Hone Claws", 60); assert r["outcome"] == "your_turn" and touched == [(240, 60), (80, 150)] and clock[0] - t < 12, (r, touched, clock[0] - t)
+print("own moves ok")

@@ -53,3 +53,9 @@ r, a = cast([400] * 3 + [1400] * 3, log=["You reeled your line in too slow!"]); 
 r, a = cast([400], face=True); assert r["outcome"] == "no_fishing_spot_here", r
 im = Image.new("RGB", (960, 210), (40, 140, 130)); host.boot.strip = lambda a, b: im; assert whites() == 0; ImageDraw.Draw(im).rectangle((460, 70, 499, 109), fill=(240, 250, 250)); assert whites() == 1600
 print("fishing ok")
+
+# the pages after an evolution outside a battle, as read on 12-23; not the team, not a trade
+page = lambda *t: host._dex_page(t)
+assert page("Gyarados", "112", "Magikarp", "111") and page("Gyarados", "112", "Magikarp", "111", "Alola Pokédex", "Melemele Pokédex", "Akala Pokédex", "Hot diggity! Look at you—you’re on fire, partner!")
+assert not page("Aria", "/", "112", "l", "29", "Choose a Pokémon.") and not page("Box 1", "Party", "Pokédex No.", "107", "Psyduck", "OT") and not page("Psyduck", "Next", "Cry", "Action", "107") and not page("Give a nickname to Dewpider?", "Yes", "No") and not page()
+print("dex pages ok")

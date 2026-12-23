@@ -288,7 +288,7 @@ def _captions(log):
 
 def _advance(seconds, scenes):
     """Read on until something needs a decision or control is back."""
-    log, last, quiet, same, t0 = [], None, 0, 0, time.time()
+    log, last, quiet, same, t0, dex = [], None, 0, 0, time.time(), 0
     while time.time() - t0 < seconds:
         if menu.rotom_face() and G.pos().any() and not G.windows():      # lit: no battle and no event. Seen first, since it is the quickest look and the usual end
             p = G.pos(); time.sleep(.3 if log else 1.5)      # when nothing has been said yet an event may only just be starting
@@ -305,6 +305,8 @@ def _advance(seconds, scenes):
             if log and log[-1].startswith("Please select a Pokémon to swap") and (t := [i["text"].replace("\n", " ") for i in ui.scan()]) and "Choose a Pokémon." in t: return dict(outcome="other_screen", text=t, log=log)      # the team, to touch the one that makes room
             if quiet % 3 == 2 and all(ui.find(x) for x in ("Next", "Cry", "Action")):      # the Pokedex page of a first catch
                 log.append(" | ".join(i["text"].replace("\n", " ") for i in ui.scan() if i["text"] not in ("Next", "Cry", "Action"))); boot.press("A", .1); time.sleep(1); quiet = 0; continue
+            if quiet % 3 == 2 and (t := [i["text"].replace("\n", " ") for i in ui.scan()]) and any(x.startswith("Which Pok") for x in t): return dict(outcome="other_screen", text=t, log=log)      # back in the bag after a candy: the player's turn
+            if quiet % 3 == 2 and _dex_page([i["text"] for i in ui.scan()]): boot.press("A", .1); time.sleep(.8); since = time.time(); quiet = min(quiet, 5); dex += 1; quiet = 26 if dex > 8 else quiet; continue      # what evolved outside a battle is shown beside what it was (12-23: two minutes before a Gyarados)
             if quiet >= 2 and G.pos().any() and G.CAM.get() is not None:
                 p = G.pos(); time.sleep(.2)                    # not while an event is walking us somewhere
                 if math.dist(G.pos(), p) < 1 and _free(): _afoot(); return dict(outcome="can_walk", log=log)
@@ -330,6 +332,12 @@ def _advance(seconds, scenes):
             if same > 9: return dict(outcome="other_screen", text=[i["text"].replace("\n", " ") for i in ui.scan()], log=log)      # A does not move it on: a page with buttons of its own
         boot.press("A", .1); time.sleep(.35)
     return dict(outcome="time", log=log)
+
+
+def _dex_page(t):
+    """A page of the Pokedex to be looked at and turned with A: names of species beside three-digit numbers, or the names of its parts, and nothing to choose."""
+    t = [x.replace("\n", " ").strip() for x in t]; kinds = set(N["species"])
+    return any(x in kinds for x in t) and (any(re.fullmatch(r"\d{3}", x) for x in t) or any(x.endswith("Pokédex") for x in t)) and not any(x in ("/", "Yes", "No", "Next", "Cry", "Action", "Box 1", "Party", "OT") or x.startswith(("Choose", "Which")) for x in t)
 
 
 def _list(w):

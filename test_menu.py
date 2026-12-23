@@ -101,3 +101,21 @@ r, st = mount(lambda t, p, row: []); assert r["outcome"] == "riding" and st["t"]
 r, st = mount(lambda t, p, row: p + [row("You can’t call this Pokémon here.", 226, 46)]); assert r == dict(outcome="cannot_ride_here", why="You can’t call this Pokémon here.") and st["closed"] == 1, r
 r, st = mount(lambda t, p, row: p + [row("There’s no space to call this Pokémon.", 226, 46)] if t < .4 else []); assert r["outcome"] == "riding" and not st["closed"], r      # the line about the one chosen before
 print("mounting ok")
+# a candy that brings an evolution: said so, and the bag is left alone (B would stop the evolution)
+def candy(evolves):
+    st = dict(page="menu", lv=19, a=0, back=None, closed=0); clock[0] = 0.0; menu.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(sleep)))
+    def look(*r):
+        sleep(.02)
+        if st["page"] == "menu": return [low("Use this item", 295, 139)]
+        if st["page"] == "said": return [low("Tempest was elevated to Lv. 20!", 20, 20)]
+        if st["back"] and evolves and clock[0] - st["back"] > 1.2: return [dict(low("Tempest is evolving!", 6, 220), screen="top")]
+        return [low("Which Pokémon do you\nwant to use this item on?", 317, 4), low("Tempest", 40, 12)]
+    def press(b, h=0):
+        if b == "A" and st["page"] == "who": st.update(page="said", lv=20)
+        elif b == "A" and st["page"] == "said": st.update(page="who2", back=clock[0])
+    menu.look = ui.scan = look; ui.tap = lambda x, y: st.__setitem__("page", "who"); menu.press = press; menu._open_item = lambda n: (True, None); menu.close_all = lambda: st.__setitem__("closed", 1)
+    menu.in_field = lambda: False; menu.bag = lambda: dict(medicine=[("Rare Candy", 2)]); menu._pick_bag_target = lambda s: press("A") or True; menu._action = lambda l: st.__setitem__("page", "who")
+    G.party = lambda: [dict(name="Tempest", hp=39, level=st["lv"], pp=[1], moves=[1])]; return menu.use_item("Rare Candy", 1), st
+r, st = candy(True); assert r["outcome"] == "event_started" and "evolving" in r["text"][0] and not st["closed"], (r, st)
+r, st = candy(False); assert r["outcome"] == "used" and st["closed"], (r, st)
+print("candy ok")

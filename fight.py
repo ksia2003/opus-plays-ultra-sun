@@ -228,7 +228,7 @@ def _note(log, m):
 
 
 def _watch(asked, wait, target, ear, log):
-    last, t0, gone, still, zero = "", time.time(), 0, 0, {}; same, since = None, time.time()
+    last, t0, gone, still, zero = "", time.time(), 0, 0, {}; same, since = None, time.time(); own = 0
     while time.time() - t0 < wait:
         s = look(); no = [x for x in (i["text"].replace("\n", " ") for i in s) if NO.match(x)]
         if no:                                       # the ball or the item stays in the bag: read the reason, and go back to where the turn is chosen
@@ -266,7 +266,8 @@ def _watch(asked, wait, target, ear, log):
             if b["menu"] == "choice" and not any(x in ("Yes", "No") for x in b["text"]) and still < 3: time.sleep(.08); continue      # the sentence above the buttons is still being written
             if b["menu"] in ("choice", "learn"): return dict(outcome="question", asked=asked, log=log, text=b["text"])
             if b["menu"] == "target" and still > 4 or b["menu"] is None and b["text"] and m.startswith("What will") and still > 12:
-                if target is None and [i["theirs"] for i in _targets(s, b)].count(True) == 1: target = 1      # one foe left: that is whom it is for
+                x = _targets(s, b)
+                if target is None and [i["theirs"] for i in x].count(True) == 1 and own < 2: target = 1 + own * (len(x) - 1) if len(x) == 2 else 1; own += 1      # one foe left: that is whom it is for. When the page does not take it, the move is one we use on ourselves (Hone Claws, Roost)
                 if target is not None and (x := _targets(s, b)):
                     w = [i for i in x if i["text"] == target] if isinstance(target, str) else x[target - 1:target]
                     if w: ui.tap(w[0]["x"], w[0]["y"]); target, still = None, 0; time.sleep(.6); continue

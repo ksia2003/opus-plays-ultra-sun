@@ -230,7 +230,11 @@ def use_item(name, slot=None):
         if yes and chosen and name.endswith(" Z"): ui.tap(yes[0]["x"], yes[0]["y"]); time.sleep(.9); continue      # "already holding ...: swap them?"
         if any("Which Pok" in t for t in low):
             if chosen:                              # the prompt stays up while the choice sinks in, and comes back when more are left
-                if said or G.party() != before or time.time() - chosen > 9: break
+                if said or G.party() != before or time.time() - chosen > 9:
+                    if [m["level"] for m in G.party()] != [m["level"] for m in before]:      # a level gained: an evolution may be about to start, and closing the bag with B would stop it
+                        g = wait(lambda s: [t for t in texts(s) if "evolv" in t], 4, ui.scan)
+                        if g: return dict(outcome="event_started", text=g, said=said)
+                    break
                 if time.time() - chosen > 2 * (again + 1) and again < 3: again += 1; press("A", .1)      # the press came too early for the game
                 time.sleep(.2); continue
             if slot is None: close_all(); return dict(outcome="needs_slot")
