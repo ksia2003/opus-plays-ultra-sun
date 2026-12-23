@@ -669,7 +669,7 @@ def show(**k):
     except OSError: pass                         # the page is reading it this instant; the next change writes again
 
 
-def show_party(p): show(party=[dict(dex=m["species"], name=m["name"], level=m["level"], hp=f'{m["hp"]}/{m["max_hp"]}') for m in p])
+def show_party(p): show(party=[dict(dex=m["species"], name=m["name"], level=m["level"], hp=f'{m["hp"]}/{m["max_hp"]}') for m in p], fallen=[dict(dex=m["species"], name=m["name"], level=m["level"]) for m in R.rules.dead.values()] if R.rules else [])
 
 
 def _keep(code):

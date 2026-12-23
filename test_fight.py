@@ -17,7 +17,7 @@ plates = [P("Gumshoos", 330, 20), P("Yungoos", 120, 40), P("Aria", 60, 170)]
 said = lambda t: P(t, 10, 210, w=380)
 
 SCREEN[0] = plates + [low("Yungoos", 80, 60), low("Gumshoos", 240, 60), low("Aria", 80, 150), low("Volta", 240, 150)]      # a page of targets
-b = fight.state(); assert b["menu"] == "target", b; assert [f["name"] for f in b["foes"]] == ["Gumshoos", "Yungoos"], b["foes"]; assert [m["name"] for m in b["mine"]] == ["Aria"]
+b = fight.state(); assert b["menu"] == "target", b; assert [f["name"] for f in b["foes"]] == ["Yungoos", "Gumshoos"], b["foes"]; assert [m["name"] for m in b["mine"]] == ["Aria"]
 r = fight._resolve("Water Gun", 20); assert r["outcome"] == "choose_target" and r["targets"] == ["Yungoos", "Gumshoos", "Aria", "Volta"], r
 fight._resolve("Water Gun", 3.0, target=2); assert TAPPED[0] == (240, 60), TAPPED; TAPPED.clear()
 fight._resolve("Water Gun", 3.0, target="Yungoos"); assert TAPPED[0] == (80, 60), TAPPED; TAPPED.clear()
@@ -53,6 +53,14 @@ b = fight.state(); q = fight._targets(SCREEN[0], b); assert b["menu"] == "target
 
 # an Illusion: the plate shows Zephyr's name, but it is Shade who stands there and is hurt
 import struct
+from PIL import Image, ImageDraw
+def over(*full):                                                                                                        # the two bars over the foes' heads, as seen in the recording of 12-23
+    im = Image.new("RGB", (960, 576), (30, 90, 60)); d = ImageDraw.Draw(im)
+    for x, f in zip((367, 687), full): d.rectangle((x, 48, x + 206, 62), fill=(66, 66, 66)); f and d.rectangle((x, 48, x + 206 * f, 62), fill=(250, 2, 70) if f < .2 else (120, 251, 40))
+    return im
+twin = lambda *hp: [dict(name="Dewpider", hp=h, max_hp=50, out=True) for h in hp]; share = lambda bars, *hp: [f["hp_ratio"] for f in (setattr(boot, "screens", lambda: (over(*bars), None)), fight._theirs(["Dewpider"] * 2, twin(*hp)))[1]]
+assert share((.12, 1), 50, 6) == share((.12, 1), 6, 50) == [6 / 48, 1.0] and share((1, .12), 6, 50) == [1.0, 6 / 48], share((.12, 1), 50, 6)      # whichever stands first in the table
+assert share((.8, 1), 6, 50) == ["unknown"] * 2 and share((1, 1), 50, 50) == [1.0, 1.0]      # the bar still running down: not said; equal ones need no look
 party[:] = [dict(key=1, name="Aria", species=728, hp=44, max_hp=44, level=15, moves=[55], pp=[25]), dict(key=2, name="Shade", species=570, hp=37, max_hp=37, level=13, moves=[228], pp=[20]), dict(key=3, name="Zephyr", species=425, hp=43, max_hp=43, level=11, moves=[16], pp=[35])]
 raw = bytearray(fight.STEP * 24 + 0x20)
 def record(i, like, sp, mx, cu, lv, flags): struct.pack_into("<IIIHHH", raw, fight.STEP * i, 0x3002F000 + i * 0x1E4, like and 0x3002F000 + (like - 1) * 0x1E4, 1000, sp, mx, cu); raw[fight.STEP * i + 0x18] = lv; raw[fight.STEP * i + 0x1C] = flags

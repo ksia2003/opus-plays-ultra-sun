@@ -2,7 +2,7 @@
 import re, struct
 from boot import time
 from PIL import ImageStat
-import ui, menu
+import boot, ui, menu
 from addr import A
 import game as G
 from boot import press, rd
@@ -55,7 +55,7 @@ def state(s=None):
     top = [i for i in s if i["screen"] == "top"]; low = [i for i in s if i["screen"] == "bottom"]; t = [i["text"].replace("\n", " ") for i in low]
     msg = " ".join(i["text"].replace("\n", " ") for i in sorted(top, key=lambda i: i["y"]) if i["x"] < 20 and i["y"] > 185 and len(i["text"]) > 5 and i["w"] > 200)
     ours, others = {r["name"] for i, r in rec.items() if 6 <= i < 12} | {p["name"] for p in G.party()}, {r["name"] for r in theirs}      # with two on a side the plates need not stand where a single one does: a name tells
-    foes = [i["text"] for i in top if (i["y"] < 60 and i["x"] > 200 or i["y"] < 100 and i["text"] in others) and len(i["text"]) > 2 and not i["text"].isdigit()]
+    foes = [i["text"] for i in sorted(top, key=lambda i: i["x"]) if (i["y"] < 60 and i["x"] > 200 or i["y"] < 100 and i["text"] in others) and len(i["text"]) > 2 and not i["text"].isdigit()]
     mine = [i["text"] for i in top if (i["y"] > 150 or i["y"] > 100 and i["text"] in ours) and i["w"] < 200 and len(i["text"]) > 2 and not i["text"].isdigit()]
     if any(LEARN.search(i["text"]) for i in s): kind = "learn"      # its page of moves looks like the one for fighting
     elif any("Move info" in x for x in t): kind = "moves"
@@ -68,7 +68,7 @@ def state(s=None):
     known = {N["moves"][k] for p in G.party() for k in p["moves"]}
     if kind != "moves" and (any(LEARN.search(i["text"]) for i in s) or sum(x in known for x in t) >= 4): kind = "learn"
     if kind is None and len(q := _targets(s, dict(foes=foes, mine=mine), theirs)) > 1 and any(i["theirs"] for i in q): kind = "target"
-    return dict(menu=kind, message=msg, foes=[dict(name=f, hp_ratio=_share(f, theirs)) for f in foes], mine=_ours(mine),
+    return dict(menu=kind, message=msg, foes=_theirs(foes, theirs), mine=_ours(mine),
                 moves=[i["text"] for i in sorted(low, key=lambda i: i["y"]) if 160 < i["x"] < 180 and i["y"] < 200] if kind == "moves" else [], text=t)
 
 
@@ -100,6 +100,25 @@ def party_hp():
 def _share(name, theirs):
     """What is left of a foe, as finely as its bar shows. Twins with different HP cannot be told apart by name."""
     v = {round(x["hp"] / x["max_hp"] * 48) / 48 for x in theirs if x["name"] == name and x["hp"]} or {0.0 for x in theirs if x["name"] == name}; return v.pop() if len(v) == 1 else "unknown"
+
+
+def _bar(im, side):
+    """How full the bar of one of two foes is drawn, 0 left and 1 right: a coloured stretch, then grey to the end. None when no such bar is there."""
+    c = [max(p) - min(p) > 90 for p in (im.getpixel((x, 55)) for x in range((367, 687)[side], (573, 893)[side]))]; n = sum(c)
+    return n / len(c) if all(c[:n]) else None
+
+
+def _theirs(plates, theirs):
+    """The foes on the field from left to right. Two of one name but with different HP are told apart by the bars over their heads."""
+    out = [dict(name=f, hp_ratio=_share(f, theirs)) for f in plates]
+    if len(out) == 2 and [f["hp_ratio"] for f in out] == ["unknown"] * 2 and plates[0] == plates[1]:
+        two = [x for x in theirs if x["name"] == plates[0] and x["hp"]]; two = two if len(two) == 2 else [x for x in two if x["out"]]
+        im = boot.screens()[0]; bars = [_bar(im, 0), _bar(im, 1)]
+        if len(two) == 2 and None not in bars:
+            two = sorted((x["hp"] / x["max_hp"] for x in two), reverse=bars[0] > bars[1])
+            if all(abs(a - b) < .08 for a, b in zip(two, bars)):      # while a blow is being shown the bar lags behind
+                for f, a in zip(out, two): f["hp_ratio"] = round(a * 48) / 48
+    return out
 
 
 def _command_up(low):
