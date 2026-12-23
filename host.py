@@ -488,6 +488,7 @@ FOE = A.FOE                           # the other side's team while a wild battl
 
 def _begin():
     """The first look at a wild battle settles whether this one may be caught."""
+    if R.rules and not R.rules.battle and not R.wild: _fight()      # a ball can be the very first thing done in a battle nobody has looked at yet (12-23: a Wimpod caught so was not written down)
     if not (R.rules and R.wild) or R.rules.battle: return
     m = G.mon(boot.rd(FOE, 0x1E4))
     if m: R.rules.meet(_place(), N["species"][m["species"]], m["key"], sum(n for k, n in menu.bag()["items"] if "Ball" in k), m["species"], R.boss or R.rules.closed_at(_place(), {k for k, _ in menu.bag()["z"]}))
@@ -536,7 +537,8 @@ def _act(f):
         if R.acted and (R.boss or not R.wild) and _fight(): raise Stop("your_turn")
         no = _forbidden(f.__name__, a or tuple(k.values()))
         if no: return dict(outcome="refused", why=no)
-        _begin(); R.acted = True; r = f(*a, **k)
+        _begin(); R.acted = True; foe = G.mon(boot.rd(FOE, 0x1E4)) if R.rules and f.__name__ == "ball" else None; r = f(*a, **k)
+        if foe and any("was caught" in t for t in r.get("log") or []): R.rules.caught(_place(), N["species"][foe["species"]], foe["key"])
         if R.rules and f.__name__ == "ball" and r["outcome"] == "no_balls_here": r = _no_ball(r, lambda: f(*a, **k))
         _note_wild(r.get("log"), r["outcome"] == "battle_over"); _tell(r.get("log")); return r
     w.__name__ = f.__name__; w.__doc__ = f.__doc__; return w

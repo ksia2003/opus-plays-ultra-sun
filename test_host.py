@@ -75,3 +75,8 @@ print("long options ok")
 host.G.windows = lambda *a, **k: []; host.menu.rotom_face = lambda *a: None; host._fight = lambda: None; host.G.pos = lambda: __import__("numpy").zeros(3); host.G.banner = lambda *a: None; host.G.CAM.get = lambda *a: None; ui.scan = lambda *a, **k: (host.time.sleep(.05), [])[1]; ui.find = lambda *a, **k: []; host._caption = lambda: ""
 host.g = type("g", (), dict(place=None)); host.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); t = clock[0]; r = host._advance(150, type("S", (), dict(look=lambda *a: None))()); assert r["outcome"] == "other_screen" and clock[0] - t < 16, (r, clock[0] - t)
 print("plaza ok")
+# the first thing done in a battle is a ball: the look that tells it is wild comes first
+seen = []; host.R.rules = type("Ru", (), dict(battle=None, meet=lambda s, *a: seen.append(a), closed_at=lambda s, *a: False))(); host.R.wild = False; host._fight = lambda: setattr(host.R, "wild", True)
+host.G.mon = lambda b: dict(species=767, key=5); host.boot.rd = lambda a, n: b""; host.menu.bag = lambda: dict(items=[("Quick Ball", 3)], z=[]); host._place = lambda: "Route 8"; host._begin(); assert seen and seen[0][:3] == ("Route 8", "Wimpod", 5), seen
+host.R.rules = None; host.R.wild = False
+print("first ball ok")

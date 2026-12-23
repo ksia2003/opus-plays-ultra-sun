@@ -71,6 +71,10 @@ class Rules:
         if was is None or was == place: return False
         self.places[place] = self.places.pop(was); self.save(); return True
 
+    def caught(self, place, species, key):
+        """Written down whatever was known when the battle began: a catch always uses its place."""
+        if place and str(place) not in self.places and all(p["key"] != str(key) for p in self.places.values()): self.places[str(place)] = dict(species=species, key=str(key), end="caught"); self.save()
+
     def called(self, key):
         """An ally the wild one called in is never the first of its place."""
         if self.battle: self.battle["ally"] = str(key)

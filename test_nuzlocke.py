@@ -25,3 +25,6 @@ assert r.meet(P, "Magikarp", 93, 5) is False and not r.refused(set()); r.over(Fa
 s = Rules(f); assert "2" in s.dead and s.places["24"]["end"] == "caught" and s.switch(B)                     # survives a restart
 assert s.lost([B], [A]) == "whiteout" and s.lost([B], []) == "over" and s.lost([A, B], []) is None
 print("nuzlocke rules ok")
+q = Rules(os.path.join(tempfile.mkdtemp(), "n.json")); q.caught("Route 8", "Wimpod", 7); assert q.places["Route 8"] == dict(species="Wimpod", key="7", end="caught") and q.meet("Route 8", "Fletchling", 8, 5) is False; q.over(False)      # caught before anybody had seen what kind of battle it was
+q.caught("Route 9", "Wimpod", 7); q.caught("Route 8", "Abra", 9); assert "Route 9" not in q.places and q.places["Route 8"]["key"] == "7"; q.caught(None, "Abra", 10); assert len(q.places) == 1
+print("late catches ok")
