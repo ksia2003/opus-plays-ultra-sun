@@ -183,6 +183,19 @@ def tap2(x, y):
 ui.tap = tap2; r = fight.switch(2); assert r["outcome"] == "your_turn" and sw == dict(page="gone", n=2), (r, sw)
 print("switch again ok")
 
+# Z-Power: the touch on the move is lost while the page turns over; a move the game really refuses is said to be so
+def zmove(lost, z=True, refuses=False):
+    il.reload(fight); fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); q = dict(page="command", n=0, z=False)
+    fight._to_command = lambda t=20: dict(menu="command"); fight.look = fight.anywhere = lambda *a: [low("Thunderbolt", 165, 138)] if q["page"] == "moves" else []
+    fight.state = lambda s=None: dict(menu=q["page"] if q["page"] != "gone" else None, moves=["Thunderbolt"], text=["Thunderbolt"], foes=[], mine=[], message=""); fight._resolve = lambda a, **k: dict(outcome="your_turn", asked=a, log=["Volta surrounded itself with its Z-Power!"])
+    def tap(x, y):
+        if q["page"] == "command": q["page"] = "moves"
+        elif (x, y) == (55, 130): q["z"] = True
+        else: q["n"] += 1; q["page"] = "moves" if refuses or q["n"] <= lost else "gone"
+    ui.tap = tap; r = fight.move("Thunderbolt", z=z); return r["outcome"], r.get("z_move"), q["n"]
+assert zmove(0) == ("your_turn", True, 1) and zmove(1) == ("your_turn", True, 2) and zmove(2) == ("your_turn", True, 3) and zmove(0, refuses=True)[0] == "move_refused" and zmove(1, z=False) == ("move_refused", None, 1), [zmove(0), zmove(1), zmove(2), zmove(0, refuses=True), zmove(1, z=False)]
+print("z touch ok")
+il.reload(fight); fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x)))); fight.anywhere = lambda: fight.look(); fight.state = lambda s=None: dict(menu="party", foes=[], mine=[], message="", text=[]); fight.party_hp = lambda: [dict(name="Odette", hp=61, max_hp=68), dict(name="Truffle", hp=95, max_hp=95)]; fight._resolve = lambda a, **k: dict(outcome="your_turn", asked=a); ui.tap = tap2
 # the team page comes up late
 sw.update(page="wait", n=0); late = [4]
 def look3(*a):

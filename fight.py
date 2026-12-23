@@ -312,6 +312,10 @@ def move(name, target=None, z=False):
     if not f: press("B", .1); return dict(outcome="no_such_move", moves=b["moves"])
     if z: time.sleep(.3); ui.tap(55, 130); time.sleep(1.2)      # the Z-POWER button; the moves keep their places
     time.sleep(.2); ui.tap(f[0]["x"] + 60, f[0]["y"]); time.sleep(.8); b = state()
+    for _ in range(2 if z else 0):                   # the page turns over for the Z-Moves, and a touch meanwhile is lost (12-24, against Lusamine)
+        if not b or b["menu"] != "moves": break
+        time.sleep(.6); b = state()
+        if b and b["menu"] == "moves": ui.tap(f[0]["x"] + 60, f[0]["y"]); time.sleep(.8); b = state()
     if b and b["menu"] == "moves": return dict(outcome="move_refused", asked=name, text=b["text"])
     r = _resolve(name, target=target)
     if z and r["outcome"] == "choose_target": r["z_power"] = "on; it stays on when you now give the target"      # not "z_move: False": nothing has been used yet (12-23, before the Totem Mimikyu)
