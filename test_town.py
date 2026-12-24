@@ -33,3 +33,18 @@ r, st = visit(TM, [("Low Sweep", 1)], range(1, 99), machine=True); assert all(g 
 r, st = visit(TM, [("Steel Wing", 1)], (), machine=True, owned=("Steel Wing",)); assert r[0]["outcome"] == "refused" and not st["got"], (r, st)
 r, st = visit(TM, [("Venoshock", 2)], (), machine=True); assert r[0]["outcome"] == "limit" and not st["got"], (r, st)
 print("shop ok")
+
+# the nurse may be asking before we have arrived
+class Counter:
+    def __init__(self, walk): self.walk, self.done, self.talked = walk, False, 0
+    def go(self, x, z): return dict(outcome=self.walk)
+    def talk(self, i): self.talked += 1; return dict(outcome="talking")
+    def advance(self, t): return dict(outcome="can_walk", log=["We hope to see you again!"]) if self.done else dict(outcome="choice", question=["Would you like to rest your Pokemon?"], log=[])
+    def choose(self, n): self.done = True
+def nurse(walk, title=None):
+    c = Counter(walk); saved = G.party, G.actors, town.pcbox._title, town.pcbox.close_pc, town.time
+    G.party = lambda: [dict(name="Prism", hp=196 if c.done else 46, max_hp=196)]; G.actors = lambda p=None: [(4, (2100.0, 0.0, 2100.0))]; town.pcbox._title = lambda: title; town.pcbox.close_pc = lambda: None; town.time = type("T", (), dict(sleep=staticmethod(lambda x: None)))
+    try: return town.heal(c)["outcome"], c.talked
+    finally: G.party, G.actors, town.pcbox._title, town.pcbox.close_pc, town.time = saved
+assert nurse("message_opened") == ("healed", 0) and nurse("arrived") == ("healed", 1) and nurse("message_opened", "PC")[0] == "nurse_not_reached" and nurse("scene_started")[0] == "nurse_not_reached", nurse("message_opened")
+print("nurse ok")

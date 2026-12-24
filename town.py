@@ -20,7 +20,8 @@ def heal(g=None):
     if not n: return dict(outcome="no_nurse_here")
     for k in range(2):                                  # from straight in front: coming from the right, the nearest floor is the PC's
         r = g.go(2100, 2260); log = []
-        if r["outcome"] not in ("message_opened", "scene_started", "new_area"): r = g.talk(n[0])
+        if r["outcome"] == "message_opened" and not pcbox._title(): r = dict(outcome="talking")      # she is asking already (12-24, twice: "nurse_not_reached" with her question on the screen)
+        elif r["outcome"] not in ("message_opened", "scene_started", "new_area"): r = g.talk(n[0])
         if r["outcome"] == "talking" or not pcbox._title(): break
         pcbox.close_pc()
     if r["outcome"] != "talking": return dict(outcome="nurse_not_reached", walked=r.get("walked", r["outcome"]))
