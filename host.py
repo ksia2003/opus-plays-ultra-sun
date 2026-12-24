@@ -3,7 +3,7 @@
 One request a line of JSON over localhost TCP. A request id is answered from memory when it is asked again, so a
 dropped connection never repeats a move.
 """
-import ast, base64, contextlib, ctypes, ctypes.wintypes, io, json, math, os, re, socketserver, struct, subprocess, sys, threading, traceback
+import ast, base64, contextlib, ctypes, ctypes.wintypes, glob, io, json, math, os, re, socket, socketserver, struct, subprocess, sys, threading, traceback
 from PIL import Image, ImageChops, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -506,18 +506,67 @@ def stick(dx, dy, seconds=.5, hold=None):
     boot.inp(); time.sleep(.15); b = G.pos(); return dict(outcome="moved" if math.dist(a, b) > 5 else "did_not_move", pos=b.round().tolist())
 
 
-def _pane():
-    """The innermost window of the emulator the game is drawn in: it takes the right mouse button, held and dragged, for tilting the system."""
-    u = ctypes.windll.user32; W = ctypes.wintypes; T = ctypes.WINFUNCTYPE(ctypes.c_bool, W.HWND, W.LPARAM); top, kids = [], []
+def _window():
+    u = ctypes.windll.user32; W = ctypes.wintypes; top = []
     def name(h, l):
         n = ctypes.create_unicode_buffer(200); u.GetWindowTextW(W.HWND(h), n, 200)
         if n.value.startswith("Azahar") and "Pok" in n.value and u.IsWindowVisible(W.HWND(h)): top.append(h)
         return True
+    u.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, W.HWND, W.LPARAM)(name), 0); return top[0] if top else None
+
+
+def _keys(vk, times):
+    """The emulator's own shortcut for its speed limit: number pad minus and plus, five percent a press. It listens only while it believes to have the focus."""
+    u = ctypes.windll.user32; W = ctypes.wintypes; h = _window(); s = u.MapVirtualKeyW(vk, 0)
+    if not h: return False
+    post = lambda m, w, l: u.PostMessageW(W.HWND(h), m, w, W.LPARAM(l)); post(7, 0, 0); boot._real.sleep(.05)
+    for _ in range(times): post(0x100, vk, 1 | s << 16); boot._real.sleep(.012); post(0x101, vk, (0xC0000001 - (1 << 32)) | s << 16); boot._real.sleep(.004)
+    post(8, 0, 0); return True
+
+
+class Pace:
+    """The game waits for a player that thinks, except in the Ultra Wormhole: there three seconds of thought at four times the speed were a hole missed each time (12-24). While the game
+    listens to the motion sensors it runs as fast as the real thing; then at full speed again."""
+    def __init__(self, limit): self.presses = max(0, (limit - 100) // 5); self.last = None; self.slow = False; self.quiet = 0; self.first = True
+
+    def step(self, ticks, speed):
+        """ticks: the sensors' own clock, which stands still while nothing listens. Gives the key to press: minus, plus or None."""
+        if ticks is None: return None
+        live = self.last is not None and ticks != self.last; self.quiet = 0 if live else self.quiet + 1; begun, self.last = self.last is not None, ticks
+        if live and not self.slow: self.slow = True; self.first = False; return "minus"
+        if self.quiet >= 3 and (self.slow or self.first and begun and speed and speed < 1.5): self.slow = self.first = False; return "plus"      # first: a host that was swapped in the middle of a ride
+        if self.quiet >= 3: self.first = False
+        return None
+
+
+def _pace():
+    """A thread with a line of its own to the emulator, as the meter has."""
+    limit = 450
+    with contextlib.suppress(OSError, ValueError, IndexError, AttributeError):
+        f = max(glob.glob(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ultra", "*", "user", "config", "qt-config.ini")), key=os.path.getmtime)
+        limit = int(re.search(r"^(?:profiles.1.)?frame_limit=(\d+)", open(f, encoding="utf-8", errors="replace").read(), re.M)[1])
+    q = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); q.settimeout(1.0); k = 0; pace = Pace(limit)
+    while True:
+        boot._real.sleep(.5); k += 1; ticks = None
+        try:
+            q.sendto(struct.pack("<4I", 2, k, 1, 8) + struct.pack("<2I", 0x10002108, 0x14), boot.A)
+            while True:
+                d = q.recvfrom(4096)[0]
+                if struct.unpack_from("<I", d, 4)[0] == k: break
+            if len(d) >= 16 + 0x14: ticks = d[16:16 + 0x14]
+        except OSError: pass
+        act = pace.step(ticks, (boot.latest[1] or [0] * 9)[8])
+        if act: _keys(dict(minus=109, plus=107)[act], pace.presses); print("pace:", act, pace.presses, flush=True)
+
+
+def _pane():
+    """The innermost window of the emulator the game is drawn in: it takes the right mouse button, held and dragged, for tilting the system."""
+    u = ctypes.windll.user32; W = ctypes.wintypes; kids = []; top = _window()
     def size(h, l):
         r = W.RECT(); u.GetWindowRect(W.HWND(h), ctypes.byref(r))
         if u.IsWindowVisible(W.HWND(h)) and r.bottom - r.top > 400: kids.append(h)
         return True
-    u.EnumWindows(T(name), 0); top and u.EnumChildWindows(W.HWND(top[0]), T(size), 0); return kids[-1] if kids else None
+    top and u.EnumChildWindows(W.HWND(top), ctypes.WINFUNCTYPE(ctypes.c_bool, W.HWND, W.LPARAM)(size), 0); return kids[-1] if kids else None
 
 
 def _lean():
@@ -996,4 +1045,4 @@ class Handler(socketserver.StreamRequestHandler):
 
 if __name__ == "__main__":
     server = Server(("127.0.0.1", PORT), Handler)      # a second host fails here, before it can touch the game
-    os.makedirs(G.WALKS, exist_ok=True); g = G.Game(); threading.Thread(target=_watch_game, daemon=True).start(); threading.Thread(target=boot.meter, args=(os.path.join(os.path.dirname(VIEW_FILE), "fps.json"),), daemon=True).start(); print("ready", flush=True); server.serve_forever()
+    os.makedirs(G.WALKS, exist_ok=True); g = G.Game(); threading.Thread(target=_watch_game, daemon=True).start(); threading.Thread(target=_pace, daemon=True).start(); threading.Thread(target=boot.meter, args=(os.path.join(os.path.dirname(VIEW_FILE), "fps.json"),), daemon=True).start(); print("ready", flush=True); server.serve_forever()

@@ -202,3 +202,8 @@ asked = dict(yes=0); kb = [dict(text=c, x=9, y=110, screen="bottom") for c in "Q
 ui.scan = lambda *a, **k: [dict(text="Would you like to give\nTogedemaru a nickname?" if not asked["yes"] else "Togedemaru’s nickname?", x=48, y=198, screen="top"), dict(text="Yes", x=159, y=90, screen="bottom")] + (kb if asked["yes"] else []); ui.tap = lambda x, y: asked.update(yes=1) if (x, y) == (159, 90) else keys.append(1)
 assert host.type_name("Bobbin")["outcome"] == "typed" and asked["yes"] and len(keys) == 7, (asked, keys)
 print("late keyboard ok")
+# the Ultra Wormhole is flown at the real speed: slower while the game listens to the motion sensors, and back again even after a swap of the tools in between
+def pace(ticks, speed=3.): p = host.Pace(450); assert p.presses == 70; return [p.step(t, speed) for t in ticks]
+assert pace([5, 5, 5, 5, 5]) == [None] * 5 and pace([5, 5, 6, 7, 7, 8, 8, 8, 8, 8]) == [None, None, "minus", None, None, None, None, None, "plus", None], pace([5, 5, 6, 7, 7, 8, 8, 8, 8, 8])
+assert pace([5, 5, 5, 5], 1.) == [None, None, "plus", None] and pace([5, 6, 7, None, None, 8, 8, 8, 8], 1.) == [None, "minus", None, None, None, None, None, None, "plus"], pace([5, 5, 5, 5], 1.)
+print("pace ok")
