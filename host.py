@@ -527,7 +527,21 @@ def _keys(vk, times):
 class Pace:
     """The game waits for a player that thinks, except in the Ultra Wormhole: there three seconds of thought at four times the speed were a hole missed each time (12-24). While the game
     listens to the motion sensors it runs as fast as the real thing; then at full speed again."""
-    def __init__(self, limit): self.presses = max(0, (limit - 100) // 5); self.last = None; self.slow = False; self.quiet = 0; self.first = True
+    def __init__(self, limit): self.presses = max(0, (limit - 100) // 5); self.last = None; self.slow = False; self.quiet = 0; self.first = True; self.held = False; self.busy = False; self.lock = threading.Lock()
+
+    def think(self, on):
+        """Between two turns of a flight the game all but stands still, as it waits everywhere else for the player to think (12-24, ten rides: every hole wanted was missed)."""
+        with self.lock:
+            self.busy = not on
+            if on != self.held and (self.slow or self.held): self.held = on; self.press("minus" if on else "plus", 18)
+
+    def act(self, ticks, speed):
+        with self.lock:
+            a = self.step(ticks, speed)
+            if a == "minus": self.press(a, self.presses + (0 if self.busy else 18)); self.held = not self.busy
+            if a == "plus": self.press(a, self.presses + (18 if self.held else 0)); self.held = False
+
+    def press(self, way, times): _keys(dict(minus=109, plus=107)[way], times); print("pace:", way, times, file=sys.__stdout__, flush=True)      # not among what the player's code prints
 
     def step(self, ticks, speed):
         """ticks: the sensors' own clock, which stands still while nothing listens. Gives the key to press: minus, plus or None."""
@@ -545,7 +559,7 @@ def _pace():
     with contextlib.suppress(OSError, ValueError, IndexError, AttributeError):
         f = max(glob.glob(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ultra", "*", "user", "config", "qt-config.ini")), key=os.path.getmtime)
         limit = int(re.search(r"^(?:profiles.1.)?frame_limit=(\d+)", open(f, encoding="utf-8", errors="replace").read(), re.M)[1])
-    q = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); q.settimeout(1.0); k = 0; pace = Pace(limit)
+    q = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); q.settimeout(1.0); k = 0; pace = R.pace = Pace(limit)
     while True:
         boot._real.sleep(.5); k += 1; ticks = None
         try:
@@ -555,8 +569,7 @@ def _pace():
                 if struct.unpack_from("<I", d, 4)[0] == k: break
             if len(d) >= 16 + 0x14: ticks = d[16:16 + 0x14]
         except OSError: pass
-        act = pace.step(ticks, (boot.latest[1] or [0] * 9)[8])
-        if act: _keys(dict(minus=109, plus=107)[act], pace.presses); print("pace:", act, pace.presses, flush=True)
+        pace.act(ticks, (boot.latest[1] or [0] * 9)[8])
 
 
 def _pane():
@@ -999,7 +1012,9 @@ def handle(q):
     if q.get("run") and os.path.basename(DATA) != q["run"]: DATA = os.path.join(HERE, "..", "run", re.sub(r"[^\w-]", "", q["run"])); os.makedirs(DATA, exist_ok=True); STORY = os.path.join(DATA, "story.txt"); _revive()      # note, story, events and functions belong to one play-through
     if "nuzlocke" in q: R.rules = (R.rules if R.rules and R.rules.file == os.path.join(DATA, "nuzlocke.json") else nuzlocke.Rules(os.path.join(DATA, "nuzlocke.json"))) if q["nuzlocke"] else None
     if op == "run":
-        _event(thought=q.get("thought"), request=q["id"]); show(now="", board=None, thought=q.get("thought") or VIEW["thought"], busy=True, **q.get("view", {})); out["result"] = execute(q["code"], q.get("seconds", 180)); show(busy=False); out["state"], out["images"] = _look(R.images)
+        _event(thought=q.get("thought"), request=q["id"]); show(now="", board=None, thought=q.get("thought") or VIEW["thought"], busy=True, **q.get("view", {})); pace = getattr(R, "pace", None); pace and pace.think(False)
+        try: out["result"] = execute(q["code"], q.get("seconds", 180)); show(busy=False); out["state"], out["images"] = _look(R.images)
+        finally: pace and pace.think(True)
     elif op == "observe": out["state"], out["images"] = _look()
     elif op == "game_save": out["reply"] = menu.save_game()["outcome"] if not _fight() and G.pos().any() and menu.in_field() else "not_now"
     elif op == "note_write": note_write(q["text"])

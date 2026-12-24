@@ -206,4 +206,9 @@ print("late keyboard ok")
 def pace(ticks, speed=3.): p = host.Pace(450); assert p.presses == 70; return [p.step(t, speed) for t in ticks]
 assert pace([5, 5, 5, 5, 5]) == [None] * 5 and pace([5, 5, 6, 7, 7, 8, 8, 8, 8, 8]) == [None, None, "minus", None, None, None, None, None, "plus", None], pace([5, 5, 6, 7, 7, 8, 8, 8, 8, 8])
 assert pace([5, 5, 5, 5], 1.) == [None, None, "plus", None] and pace([5, 6, 7, None, None, 8, 8, 8, 8], 1.) == [None, "minus", None, None, None, None, None, None, "plus"], pace([5, 5, 5, 5], 1.)
+p = host.Pace(450); sent = []; p.press = lambda way, n: sent.append((way, n)); t = [0]
+def fly(n): [(t.__setitem__(0, t[0] + 1), p.act(t[0], 1.)) for _ in range(n)]
+p.think(False); p.think(True); assert sent == []      # on foot nothing changes
+p.think(False); fly(3); p.think(True); fly(2); p.think(False); fly(2); p.think(True); p.think(True); [p.act(t[0], .1) for _ in range(4)]; p.think(False); assert sent == [("minus", 70), ("minus", 18), ("plus", 18), ("minus", 18), ("plus", 88)], sent
+sent.clear(); p.think(True); fly(2); p.think(False); assert sent == [("minus", 88), ("plus", 18)], sent      # the flight begins while it thinks
 print("pace ok")
