@@ -211,4 +211,8 @@ def fly(n): [(t.__setitem__(0, t[0] + 1), p.act(t[0], 1.)) for _ in range(n)]
 p.think(False); p.think(True); assert sent == []      # on foot nothing changes
 p.think(False); fly(3); p.think(True); fly(2); p.think(False); fly(2); p.think(True); p.think(True); [p.act(t[0], .1) for _ in range(4)]; p.think(False); assert sent == [("minus", 70), ("minus", 18), ("plus", 18), ("minus", 18), ("plus", 88)], sent
 sent.clear(); p.think(True); fly(2); p.think(False); assert sent == [("minus", 88), ("plus", 18)], sent      # the flight begins while it thinks
+sent.clear(); p.slow, p.held = True, True; host.R.pace = p; host._in_flight("see", lambda: sent.append("look"))(); host._in_flight("tilt", lambda x: sent.append("tilt"))(1)
+try: host._in_flight("stick", lambda: 1 / 0)()
+except ZeroDivisionError: pass
+assert sent == ["look", ("plus", 18), "tilt", ("minus", 18), ("plus", 18), ("minus", 18)], sent; host.R.pace = None      # time passes for what acts, not for a look, and stands still after an error too
 print("pace ok")

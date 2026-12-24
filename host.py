@@ -519,8 +519,8 @@ def _keys(vk, times):
     """The emulator's own shortcut for its speed limit: number pad minus and plus, five percent a press. It listens only while it believes to have the focus."""
     u = ctypes.windll.user32; W = ctypes.wintypes; h = _window(); s = u.MapVirtualKeyW(vk, 0)
     if not h: return False
-    post = lambda m, w, l: u.PostMessageW(W.HWND(h), m, w, W.LPARAM(l)); post(7, 0, 0); boot._real.sleep(.05)
-    for _ in range(times): post(0x100, vk, 1 | s << 16); boot._real.sleep(.012); post(0x101, vk, (0xC0000001 - (1 << 32)) | s << 16); boot._real.sleep(.004)
+    post = lambda m, w, l: u.PostMessageW(W.HWND(h), m, w, W.LPARAM(l)); post(7, 0, 0)
+    for _ in range(times): post(0x100, vk, 1 | s << 16); post(0x101, vk, (0xC0000001 - (1 << 32)) | s << 16)      # all at once, in a millisecond: with a rest after each the flight went on for half a second
     post(8, 0, 0); return True
 
 
@@ -530,10 +530,11 @@ class Pace:
     def __init__(self, limit): self.presses = max(0, (limit - 100) // 5); self.last = None; self.slow = False; self.quiet = 0; self.first = True; self.held = False; self.busy = False; self.lock = threading.Lock()
 
     def think(self, on):
-        """Between two turns of a flight the game all but stands still, as it waits everywhere else for the player to think (12-24, ten rides: every hole wanted was missed)."""
+        """In a flight time passes only while a command that acts is running; for the rest, thinking, looking and reading, the game all but stands still, as it waits everywhere else for the
+        player to think (12-24: ten rides, every hole wanted missed; then standing still from the end of the turn only, and the last picture was two seconds old: turn #4016)."""
         with self.lock:
             self.busy = not on
-            if on != self.held and (self.slow or self.held): self.held = on; self.press("minus" if on else "plus", 18)
+            if on != self.held and (self.slow or self.held): self.held = on; self.press("minus" if on else "plus", 18); boot.time.speed, boot.time.at = 1.0, time.time()      # the waits of the tools: not by the speed measured while it stood still
 
     def act(self, ticks, speed):
         with self.lock:
@@ -832,7 +833,21 @@ def _said(name, a, k, r=None):
     except Exception: return ""
 
 
+def _in_flight(name, f):
+    def w(*a, **k):
+        pace = getattr(R, "pace", None)
+        if not pace or name in LOOKING: return f(*a, **k)
+        pace.think(False)
+        try: return f(*a, **k)
+        finally: pace.think(True)
+    w.__name__ = name; w.__doc__ = f.__doc__; return w
+
+
+LOOKING = {"see", "screen", "area_map", "party", "boxes", "bag", "story", "note_write", "plan_write", "report_problem", "strategy_time", "ask_chat"}      # no time passes in a flight for these
+
+
 def _logged(name, f):
+    f = _in_flight(name, f)
     def w(*a, **k):
         t0 = time.time(); call = f"{name}({', '.join([repr(x) for x in a] + [f'{i}={v!r}' for i, v in k.items()])})"[:300]; _event(start=call); show(now=_said(name, a, k))
         try: r = f(*a, **k)
@@ -1012,9 +1027,7 @@ def handle(q):
     if q.get("run") and os.path.basename(DATA) != q["run"]: DATA = os.path.join(HERE, "..", "run", re.sub(r"[^\w-]", "", q["run"])); os.makedirs(DATA, exist_ok=True); STORY = os.path.join(DATA, "story.txt"); _revive()      # note, story, events and functions belong to one play-through
     if "nuzlocke" in q: R.rules = (R.rules if R.rules and R.rules.file == os.path.join(DATA, "nuzlocke.json") else nuzlocke.Rules(os.path.join(DATA, "nuzlocke.json"))) if q["nuzlocke"] else None
     if op == "run":
-        _event(thought=q.get("thought"), request=q["id"]); show(now="", board=None, thought=q.get("thought") or VIEW["thought"], busy=True, **q.get("view", {})); pace = getattr(R, "pace", None); pace and pace.think(False)
-        try: out["result"] = execute(q["code"], q.get("seconds", 180)); show(busy=False); out["state"], out["images"] = _look(R.images)
-        finally: pace and pace.think(True)
+        _event(thought=q.get("thought"), request=q["id"]); show(now="", board=None, thought=q.get("thought") or VIEW["thought"], busy=True, **q.get("view", {})); out["result"] = execute(q["code"], q.get("seconds", 180)); show(busy=False); out["state"], out["images"] = _look(R.images)
     elif op == "observe": out["state"], out["images"] = _look()
     elif op == "game_save": out["reply"] = menu.save_game()["outcome"] if not _fight() and G.pos().any() and menu.in_field() else "not_now"
     elif op == "note_write": note_write(q["text"])
