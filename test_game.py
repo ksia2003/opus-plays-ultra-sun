@@ -72,6 +72,8 @@ def walk(rock, to=(1800, 200)):
 assert walk([]) == ("arrived", 1) and walk([(1000, 200, 60)])[0] == "arrived" and walk([(1000, 200, 60)])[1] in (3, 5, 7), walk([(1000, 200, 60)])
 # where we were held up once, the next walk goes round at once; with no other way it is tried again as before; another way of travelling does not count it
 w = Walk([]); w.ground = G.Ground(floor + own + left); G.pos = lambda: w.at.copy(); G.actors = lambda p=None: []; assert w.go(1800, 600)["outcome"] == "arrived"
+w = Walk([]); w.ground = G.Ground(floor + mesh(1500, 2000, 0, 1200, y=300.)); w.at = np.array([200., 300., 600.]); G.pos = lambda: w.at.copy(); r = w.go(1800, 600); assert r["outcome"] == "arrived", r      # the floor meant is the one we can get to
+g = G.Ground(floor + upright(990, 0, 990, 1200, 0, 200)); assert not g.path(a, b, least=.35)[1] and G.Ground(floor + upright(990, 0, 990, 550, 0, 200) + upright(990, 610, 990, 1200, 0, 200)).path(a, b, least=.35)[1]      # narrow is a gap, not a wall
 w = Walk([(1000, 200, 60)]); G.pos = lambda: w.at.copy(); G.actors = lambda p=None: []; zn = G.zone_number; G.zone_number = lambda: 7; assert w.go(1800, 200)["outcome"] == "arrived" and w.tries > 1 and w.held_up
 w.tries = 0; r = w.go(200, 200); assert r["outcome"] == "arrived" and w.tries == 1, (r, w.tries)
 w.tries = 0; w.run = False; r = w.go(1800, 200); assert w.tries > 1, w.tries

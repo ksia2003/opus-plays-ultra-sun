@@ -167,6 +167,13 @@ class Ground:
                         L = int(np.nanargmin(abs(H[a, b] - pt[1]))); c = di*di + dj*dj + (20 if clear[a, b, L] < RADIUS * .6 else 0) + abs(H[a, b, L] - pt[1]) / 10
                         if best is None or c < best[0]: best = (c, (a, b, L))
             return best and best[1]
+        w0 = self.segs; w0 = w0[(np.maximum(w0[:, 0], w0[:, 2]) > x0) & (np.minimum(w0[:, 0], w0[:, 2]) < x0 + nx * CELL) & (np.maximum(w0[:, 1], w0[:, 3]) > z0) & (np.minimum(w0[:, 1], w0[:, 3]) < z0 + nz * CELL)] if least < .5 else w0[:0]
+        def through(n, m):
+            """Does the step lead through a wall? Squeezing by at half a cell's distance, two neighbours can lie on either side of one (12-24, Verdant Cavern: a way straight through the rock)."""
+            ax, az, bx, bz, y = x0 + n[0] * CELL, z0 + n[1] * CELL, x0 + m[0] * CELL, z0 + m[1] * CELL, H[n]
+            side = lambda px, pz, qx, qz, rx, rz: (qx - px) * (rz - pz) - (qz - pz) * (rx - px)
+            cx, cz, dx, dz = w0[:, 0], w0[:, 1], w0[:, 2], w0[:, 3]
+            return bool(((w0[:, 5] > y + 8) & (w0[:, 4] < y + 120) & (side(ax, az, bx, bz, cx, cz) * side(ax, az, bx, bz, dx, dz) <= 0) & (side(cx, cz, dx, dz, ax, az) * side(cx, cz, dx, dz, bx, bz) <= 0)).any())
         s, g = near(p), near(q)
         if s is None: return [], False
         goal = (int(round((q[0]-x0)/CELL)), int(round((q[2]-z0)/CELL))); h = lambda n: math.hypot(n[0]-goal[0], n[1]-goal[1])
@@ -187,7 +194,7 @@ class Ground:
                         c = clear[a, b, L]
                         if abs(y - H[n]) > 45 or c < RADIUS * least and len(done) > 12: continue
                         w = cost[n] + math.hypot(di, dj) * (1 + max(0, 2*RADIUS - c) / RADIUS); m = (a, b, L)
-                        if w < cost.get(m, 1e18): cost[m] = w; prev[m] = n; heapq.heappush(heap_, (w + h(m), m))
+                        if w < cost.get(m, 1e18) and not (len(w0) and min(c, clear[n]) < 1.42 * CELL and through(n, m)): cost[m] = w; prev[m] = n; heapq.heappush(heap_, (w + h(m), m))
         out = [close]
         while out[-1] in prev: out.append(prev[out[-1]])
         out.reverse(); pts = [(x0 + a*CELL, H[a, b, L], z0 + b*CELL) for a, b, L in out]
@@ -422,21 +429,24 @@ class Game:
 
     def go(self, x, z, y=None, skip=None):
         self.refresh(); p = pos(); q = np.array([x, p[1] if y is None else y, z], float); people = [f for i, f in actors(p) if i != skip]
+        def way_to(on, *a, **k):
+            """Whether it leads there: with no height given, any floor at that spot is meant. The one at our own height may be a leftover (12-24: all but one of the walks that went astray had stood at the goal)."""
+            pts, ok = on.path(*a, **k); return pts, ok or bool(y is None and pts and math.hypot(pts[-1][0] - x, pts[-1][2] - z) < CELL)
         mouths = [np.array(d["at"], float) for d in doors() if not d["press"] and math.hypot(d["at"][0] - x, d["at"][2] - z) > (260 if math.hypot(d["at"][0] - p[0], d["at"][2] - p[2]) > 150 else 90) and math.hypot(d["at"][0] - p[0], d["at"][2] - p[2]) < 20000]      # a door one walks into is not to be brushed by on the way to somewhere else (12-23: twice into the Fossil park)
-        pts, ok = self.ground.path(p, q, people + mouths)
-        if mouths and not ok: pts, ok = self.ground.path(p, q, people)
+        pts, ok = way_to(self.ground, p, q, people + mouths)
+        if mouths and not ok: pts, ok = way_to(self.ground, p, q, people)
         if ok and (old := self._stuck_before(p, q)):      # not into the same unseen thing a second time (12-23, Route 12: ten walks to one spot), as long as there is another way
-            more, ok2 = self.ground.path(p, q, people + mouths + old)
+            more, ok2 = way_to(self.ground, p, q, people + mouths + old)
             if ok2: pts = more
         if not ok and math.hypot(x - p[0], z - p[2]) > 1000 and (g := self.ground.with_memory(self.known.get(self.map, {}), p)):      # no way over the ground that is loaded: try with what we have walked past before
-            more, ok2 = g.path(p, q, [f for i, f in actors(p) if i != skip], 3500)
+            more, ok2 = way_to(g, p, q, [f for i, f in actors(p) if i != skip], 3500)
             if ok2: pts, ok = more, True
         ground = self.ground
         if not ok and (g := self.ground.this_room()):
-            more, ok2 = g.path(p, q, people)
+            more, ok2 = way_to(g, p, q, people)
             if ok2: pts, ok, ground = more, True, g
         if not ok:                                   # a gap narrower than we like to walk through is still a way (12-23, Route 12)
-            more, ok2 = self.ground.path(p, q, people, least=.35)
+            more, ok2 = way_to(self.ground, p, q, people, least=.35)
             if ok2: pts, ok = more, True
         if not pts: return dict(outcome="no_floor_here")
         r = self.follow(pts); e = pos(); snags, stuck = [], []
@@ -444,8 +454,8 @@ class Game:
             snags.append((e[0] + 70 * self.aim[0], e[1], e[2] + 70 * self.aim[1])); a = self.aim; self._remember_snag(snags[-1])      # every one, also the last: a wall the plan does not show is learned piece by piece (12-24, Ancient Poni Path)
             w = self.follow([e, (e[0] - 90 * a[0], e[1], e[2] - 90 * a[1])], 1); e = pos()      # a step back first: hard against it every way out is blocked too
             if w in EVENT or not e.any(): r = w if w in EVENT else "scene_started"; break
-            more, way = ground.path(e, q, [f for i, f in actors(e) if i != skip] + snags + self._stuck_before(e, q, 40))
-            if not way: more, way = ground.path(e, q, [f for i, f in actors(e) if i != skip] + snags)
+            more, way = way_to(ground, e, q, [f for i, f in actors(e) if i != skip] + snags + self._stuck_before(e, q, 40))
+            if not way: more, way = way_to(ground, e, q, [f for i, f in actors(e) if i != skip] + snags)
             if len(more) < 2 or ok and not way: break
             stuck.append(snags[-1]); pts = pts + more; r = self.follow(more); e = pos()
             if r == "blocked" and len(stuck) > 1 and all(math.hypot(e[0] - s[0], e[2] - s[2]) < 200 for s in stuck): break      # twice round and still at the same spot: too narrow, not something to step past
