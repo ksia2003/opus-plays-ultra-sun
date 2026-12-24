@@ -114,6 +114,12 @@ fight._resolve = lambda asked, *a, **k: dict(outcome="not_allowed" if B["at"] ==
 def use(name, slot=None, miss=0): B.clear(); B.update(at="command", tab=170, taps=[], n=0, miss=miss); r = fight.item(name, slot); return r["outcome"], r.get("asked"), r.get("at")
 assert use("Potion", 2) == ("your_turn", "Potion on Shade", "used") and use("Potion")[0] == "needs_slot" and use("Potion", 2, miss=2)[0] == "your_turn" and use("Potion", 0)[0] == use("Potion", 9)[0] == "no_such_slot" and use("X Attack", miss=4) == ("your_turn", "X Attack", "used")
 assert use("X Attack") == ("your_turn", "X Attack", "used") and use("X Attack", 1, miss=1)[2] == "used" and use("Roto Boost") == ("your_turn", "Roto Boost", "used") and use("Elixir")[0] == "not_usable_here"
+# straight to the pocket an item belongs in, a pocket of other things is not leafed through, and one that lies where nobody expects it is still found (12-24: 109 s for an X Attack)
+fight._tab.clear(); use("X Attack"); assert [t for t in B["taps"] if t[1] == fight.A.TAB_Y][0][0] == 295 and fight._tab["battle"] == 295
+downs = []; fight.press = lambda b, h=0: (downs.append(b) if b == "DOWN" else None, key(b, h)); keep = dict(POCKETS); POCKETS.clear(); POCKETS.update({170: ["Potion", "Ether"], 253: ["Full Heal"], 274: ["X Speed"]}); fight._tab.clear()
+assert use("X Speed", 1)[0] == "your_turn" and not downs and use("X Speed", 1)[0] == "your_turn" and [t[0] for t in B["taps"] if t[1] == fight.A.TAB_Y] == [274], (downs, B["taps"])
+POCKETS.update({170: ["Potion", "X Attack"], 274: ["Poké Ball"]}); fight._tab.clear(); assert use("X Attack", 2)[0] == "your_turn" and use("Full Heal", 1)[0] == "your_turn" and use("Elixir")[0] == "not_usable_here"
+POCKETS.clear(); POCKETS.update(keep); fight.press = key; fight._tab.clear()
 # after a restart the page with "Use" stands outside the stretch the battle look reads: only the look over everything shows it (12-24, against Nanu)
 ui.scan = lambda ranges=None, sure=False: [i for i in page() if not (ranges == fight.UI and i["text"] in ("Use", "Shade") or ranges == fight.UI and i["text"].startswith("Which"))]
 assert use("Potion", 2) == ("your_turn", "Potion on Shade", "used") and use("X Attack") == ("your_turn", "X Attack", "used"), use("Potion", 2)

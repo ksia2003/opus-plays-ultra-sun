@@ -358,6 +358,17 @@ def ball(name="Poké Ball"):
     press("B", .1); return dict(outcome="not_in_bag")
 
 
+_tab = {}                                    # where each sort of item was found last
+
+
+def _sort(name):
+    """Which of the battle bag's pockets an item lies in, as far as its name tells for certain."""
+    if re.match(r"(X |Dire Hit|Guard Spec)", name): return "battle"
+    if name.endswith("Ball"): return "ball"
+    if re.match(r"(Antidote|Awakening|Full Heal|(Paralyze|Burn|Ice) Heal|Heal Powder|Lava Cookie|Old Gateau|Casteliacone|Lumiose Galette|Shalour Sable|Big Malasada)$", name): return "cure"
+    if re.match(r"((Super |Hyper |Max )?Potion|(Max )?(Ether|Elixir)|Fresh Water|Soda Pop|Lemonade|Moomoo Milk|Energy (Root|Powder)|Revival Herb)$", name): return "heal"
+
+
 def item(name, slot=None):
     """Use a bag item during battle, on party member slot when it asks for one."""
     if name.endswith("Ball"): return dict(outcome="use_ball_command_instead")
@@ -365,12 +376,14 @@ def item(name, slot=None):
     b = _to_command()
     if not b or b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
     ui.tap(*COMMAND["bag"]); time.sleep(1.2)
-    pages = []
-    for tab in (170, 212, 253, 295, 128, 191, 233, 274, 308):      # four pockets; with Rotom Powers there is one more, so the places between are tried too
+    pages, sort = [], _sort(name); tabs = [170, 212, 253, 295, 128, 191, 233, 274, 308]      # four pockets; with Rotom Powers there is one more, so the places between are tried too
+    tabs.sort(key=lambda t: (t != _tab.get(sort), t not in {"battle": (295, 308), "cure": (253, 233)}.get(sort, ())))
+    for tab, all_of_it in [(t, False) for t in tabs] * bool(sort) + [(t, True) for t in tabs]:
         ui.tap(tab, A.TAB_Y); time.sleep(.5); seen = None; f = []
         for _ in range(25):
             s = anywhere(); rows = bag_rows([i for i in s if i["screen"] == "bottom"]); f = [i for i in rows if i["text"] == name]
-            if f: break
+            if f: _tab[sort] = tab; break
+            if not all_of_it and any(_sort(i["text"]) not in (None, sort) for i in rows): break      # another pocket: not to be leafed through to its end (12-24: 109 s for an X Attack, behind forty kinds of medicine)
             k = [i["text"] for i in rows]
             if k == seen or not k or seen is None and k in pages: break
             if seen is None: pages.append(k)
