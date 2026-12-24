@@ -40,13 +40,32 @@ N = menu.N
 SIDES, STEP = A.SIDES, 0x330                 # live battle records: six for each of four sides; ours, a partner's, theirs, a second foe's
 
 
+def _stages(b):
+    """Stat changes, of which a record keeps seven: 6 is none, 0 to 12. Checked against what the game said for Attack (Intimidate, Meteor Mash) and Special Defense (Psychic), 12-24."""
+    return {n: v - 6 for n, v in zip(("Attack", "Defense", "Sp. Atk", "Sp. Def", "Speed", "accuracy", "evasiveness"), b) if v != 6} if len(b) == 7 and max(b) <= 12 else {}
+
+
+def _called(rec, royal):
+    """Our side of the table, each under the name we gave it."""
+    p = G.party(); return [dict(x, name=p[i]["name"]) if i < len(p) and p[i]["species"] == x["species"] else x for i, x in rec.items() if i < (6 if royal else 12)]
+
+
+def _staged(shown, rec):
+    """Each name plate with its stat changes, as the game's own info page has them. The line that tells of an aura can go by unread (12-24: a Blacephalon two stages up knocked Fugue out from full HP).
+    Two of one name on a side: neither gets any. A foe in disguise goes by its plate, which no record that is out bears, so nothing is given away."""
+    for x in shown:
+        m = [q.get("stages") for q in rec if q.get("out") and q["name"] == x["name"]]
+        if len(m) == 1 and m[0]: x["stat_stages"] = m[0]
+    return shown
+
+
 def _records():
     """{place in the table: record}. They outlive the battle."""
     d = rd(SIDES, STEP * 24 + 0x20) or b""; out = {}
     for i in range(24):
         if len(d) < STEP * i + 0x20: break
         h, z, _, sp, mx, cu = struct.unpack_from("<IIIHHH", d, STEP * i)      # z: whom it is disguised as (Illusion), else 0
-        if (z == 0 or 0x30000000 <= z < 0x34000000) and 0x30000000 <= h < 0x34000000 and 0 < sp <= 807 and 0 < mx <= 999 and cu <= mx: out[i] = dict(name=N["species"][sp], species=sp, hp=cu, max_hp=mx, level=d[STEP * i + 0x18], out=bool(d[STEP * i + 0x1C] & 0x80), me=h, like=z, pp={m: n for m, n in (struct.unpack_from("<HB", d, STEP * i + 0x1FC + 14 * k) for k in range(4) if len(d) >= STEP * (i + 1)) if m})
+        if (z == 0 or 0x30000000 <= z < 0x34000000) and 0x30000000 <= h < 0x34000000 and 0 < sp <= 807 and 0 < mx <= 999 and cu <= mx: out[i] = dict(name=N["species"][sp], species=sp, hp=cu, max_hp=mx, level=d[STEP * i + 0x18], out=bool(d[STEP * i + 0x1C] & 0x80), me=h, like=z, pp={m: n for m, n in (struct.unpack_from("<HB", d, STEP * i + 0x1FC + 14 * k) for k in range(4) if len(d) >= STEP * (i + 1)) if m}, stages=_stages(d[STEP * i + 0x1EA:STEP * i + 0x1F1]))
     return out
 
 
@@ -86,7 +105,7 @@ def state(s=None):
     known = {N["moves"][k] for p in G.party() for k in p["moves"]}
     if kind != "moves" and (any(LEARN.search(i["text"]) for i in s) or sum(x in known for x in t) >= 4): kind = "learn"
     if kind is None and len(q := _targets(s, dict(foes=foes, mine=mine), theirs)) > 1 and any(i["theirs"] for i in q): kind = "target"
-    return dict(menu=kind, message=msg, foes=_theirs(foes, theirs), mine=_ours(mine),
+    return dict(menu=kind, message=msg, foes=_staged(_theirs(foes, theirs), theirs), mine=_staged(_ours(mine), _called(rec, royal)),
                 moves=[i["text"] for i in sorted(low, key=lambda i: i["y"]) if 160 < i["x"] < 180 and i["y"] < 200] if kind == "moves" else [], text=t)
 
 
@@ -365,6 +384,7 @@ def _sort(name):
     """Which of the battle bag's pockets an item lies in, as far as its name tells for certain."""
     if re.match(r"(X |Dire Hit|Guard Spec)", name): return "battle"
     if name.endswith("Ball"): return "ball"
+    if name.startswith("Roto "): return "rotom"
     if re.match(r"(Antidote|Awakening|Full Heal|(Paralyze|Burn|Ice) Heal|Heal Powder|Lava Cookie|Old Gateau|Casteliacone|Lumiose Galette|Shalour Sable|Big Malasada)$", name): return "cure"
     if re.match(r"((Super |Hyper |Max )?Potion|(Max )?(Ether|Elixir)|Fresh Water|Soda Pop|Lemonade|Moomoo Milk|Energy (Root|Powder)|Revival Herb)$", name): return "heal"
 
@@ -377,7 +397,7 @@ def item(name, slot=None):
     if not b or b["menu"] != "command": return dict(outcome="not_your_turn", battle=b)
     ui.tap(*COMMAND["bag"]); time.sleep(1.2)
     pages, sort = [], _sort(name); tabs = [170, 212, 253, 295, 128, 191, 233, 274, 308]      # four pockets; with Rotom Powers there is one more, so the places between are tried too
-    tabs.sort(key=lambda t: (t != _tab.get(sort), t not in {"battle": (295, 308), "cure": (253, 233)}.get(sort, ())))
+    tabs.sort(key=lambda t: (t != _tab.get(sort), t not in {"battle": (295, 308), "cure": (253, 233), "rotom": (128, 308)}.get(sort, ())))
     for tab, all_of_it in [(t, False) for t in tabs] * bool(sort) + [(t, True) for t in tabs]:
         ui.tap(tab, A.TAB_Y); time.sleep(.5); seen = None; f = []
         for _ in range(25):

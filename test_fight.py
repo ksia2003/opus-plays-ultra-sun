@@ -69,6 +69,10 @@ def record(i, like, sp, mx, cu, lv, flags): struct.pack_into("<IIIHHH", raw, fig
 record(0, 0, 728, 44, 44, 15, 0x40); record(1, 3, 570, 40, 11, 14, 0x80); record(2, 0, 425, 43, 43, 11, 0); record(12, 0, 425, 32, 32, 8, 0x80)
 fight.rd = lambda a, n: bytes(raw[a - fight.SIDES:a - fight.SIDES + n]); fight._records = RECORDS
 assert [(m["name"], m["level"], m["hp"], m["max_hp"]) for m in fight.party_hp()] == [("Aria", 15, 44, 44), ("Shade", 14, 11, 40), ("Zephyr", 11, 43, 43)], fight.party_hp()
+raw[fight.STEP * 12 + 0x1EA:fight.STEP * 12 + 0x1F1] = bytes([5, 6, 8, 6, 6, 6, 6]); raw[0x1EA:0x1F1] = bytes([6] * 7); raw[0x1C] |= 0x80; q = fight._records()      # stat changes, each side by its plates (12-24, a Blacephalon's aura)
+assert fight._staged([dict(name="Zephyr", hp_ratio=1.0)], [x for i, x in q.items() if i >= 12])[0].get("stat_stages") is None and fight._staged([dict(name=q[12]["name"])], [q[12]]) == [dict(name=q[12]["name"], stat_stages={"Attack": -1, "Sp. Atk": 2})]
+assert fight._staged([dict(name="Aria")], fight._called(q, False)) == [dict(name="Aria")] and fight._staged([dict(name="Noone")], [q[12]]) == [dict(name="Noone")] and fight._stages(bytes([6, 6, 6, 5, 6, 6, 6])) == {"Sp. Def": -1} and fight._stages(bytes([99] * 7)) == {}
+raw[0x1EA:0x1F1] = bytes([6, 6, 6, 6, 8, 6, 6]); assert fight._staged([dict(name="Aria")], fight._called(fight._records(), False)) == [dict(name="Aria", stat_stages={"Speed": 2})]; raw[0x1C] = 0x40
 _party = fight.G.party; fight.G.party = lambda: [dict(m, moves=[242, 371], pp=[8, 10]) for m in _party()]; struct.pack_into("<HBB2xHBB", raw, 0x1FC, 242, 5, 15, 242, 5, 15); struct.pack_into("<HBB", raw, 0x20A, 371, 0, 10)
 assert fight.party_hp()[0]["pp"] == [5, 0] and fight.party_hp()[2]["pp"] == [8, 10], fight.party_hp(); fight.G.party = _party      # what is left of a move, as the battle has it
 assert fight._ours(["Zephyr"]) == [dict(name="Shade", looks_like="Zephyr", hp=11, max_hp=40)] and fight._ours(["Aria"])[0]["hp"] == 44
