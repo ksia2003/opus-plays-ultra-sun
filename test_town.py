@@ -3,6 +3,7 @@ import os; os.environ["GEN7_TITLE"] = "0x00040000001B5000"
 import boot
 boot.procs = lambda: None                    # no emulator here
 import town, menu, game as G, ui
+OPEN = town._open
 clock = [0.0]; town.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x))))
 T = lambda t, x, y: dict(text=t, x=x, y=y, screen="top", w=90, h=16)
 def visit(goods, buy, twice=(), machine=False, owned=()):
@@ -48,3 +49,8 @@ def nurse(walk, title=None):
     finally: G.party, G.actors, town.pcbox._title, town.pcbox.close_pc, town.time = saved
 assert nurse("message_opened") == ("healed", 0) and nurse("arrived") == ("healed", 1) and nurse("message_opened", "PC")[0] == "nurse_not_reached" and nurse("scene_started")[0] == "nurse_not_reached", nurse("message_opened")
 print("nurse ok")
+class Clerk(Counter):
+    def talk(self, i): return dict(outcome=self.walk)
+    def advance(self, t): return dict(outcome="choice", question="May I help you?", options=["Buy", "Sell", "No thanks!"], log=[])
+c = Clerk("message_opened"); assert OPEN(4, "Buy", c) is None and c.done and OPEN(4, "Buy", Clerk("blocked"))["outcome"] == "clerk_not_reached"      # asking already
+print("clerk ok")

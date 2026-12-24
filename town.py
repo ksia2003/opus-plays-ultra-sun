@@ -90,7 +90,7 @@ def _at_counter(g):
 
 def _open(clerk, option, g):
     r = g.talk(clerk) if clerk is not None else _at_counter(g)
-    if r["outcome"] != "talking": return dict(outcome="clerk_not_reached", walked=r.get("walked") or r["outcome"])
+    if r["outcome"] not in ("talking", "message_opened"): return dict(outcome="clerk_not_reached", walked=r.get("walked") or r["outcome"])      # message_opened: spoken to already, and the question may be waiting (12-24)
     for _ in range(3):
         r = g.advance(40)
         if r["outcome"] == "choice" and option in r["options"]: g.choose(r["options"].index(option)); return None
