@@ -515,37 +515,40 @@ def _window():
     u.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, W.HWND, W.LPARAM)(name), 0); return top[0] if top else None
 
 
-def _keys(vk, times):
-    """The emulator's own shortcut for its speed limit: number pad minus and plus, five percent a press. It listens only while it believes to have the focus."""
-    u = ctypes.windll.user32; W = ctypes.wintypes; h = _window(); s = u.MapVirtualKeyW(vk, 0)
+def _set_limit(percent):
+    """The emulator's own shortcuts for its speed limit: number pad minus and plus, five percent a press. It listens only while it believes to have the focus. First all the way down to
+    five, where it stops, and up from there: counted from wherever it stood, one press too many somewhere had every flight run at three times the speed (12-24, turn #4144)."""
+    u = ctypes.windll.user32; W = ctypes.wintypes; h = _window()
     if not h: return False
     post = lambda m, w, l: u.PostMessageW(W.HWND(h), m, w, W.LPARAM(l)); post(7, 0, 0)
-    for _ in range(times): post(0x100, vk, 1 | s << 16); post(0x101, vk, (0xC0000001 - (1 << 32)) | s << 16)      # all at once, in a millisecond: with a rest after each the flight went on for half a second
+    for vk, times in ((109, 220), (107, (percent - 5) // 5)):
+        s = u.MapVirtualKeyW(vk, 0)
+        for _ in range(times): post(0x100, vk, 1 | s << 16); post(0x101, vk, (0xC0000001 - (1 << 32)) | s << 16)      # all at once, in a millisecond: with a rest after each the flight went on for half a second
     post(8, 0, 0); return True
 
 
 class Pace:
     """The game waits for a player that thinks, except in the Ultra Wormhole: there three seconds of thought at four times the speed were a hole missed each time (12-24). While the game
     listens to the motion sensors it runs as fast as the real thing; then at full speed again."""
-    def __init__(self, limit): self.presses = max(0, (limit - 100) // 5); self.last = None; self.slow = False; self.quiet = 0; self.first = True; self.held = False; self.busy = False; self.lock = threading.Lock()
+    def __init__(self, limit): self.full = limit; self.last = None; self.slow = False; self.quiet = 0; self.first = True; self.held = False; self.busy = False; self.lock = threading.Lock()
 
     def think(self, on):
         """In a flight time passes only while a command that acts is running; for the rest, thinking, looking and reading, the game all but stands still, as it waits everywhere else for the
         player to think (12-24: ten rides, every hole wanted missed; then standing still from the end of the turn only, and the last picture was two seconds old: turn #4016)."""
         with self.lock:
             self.busy = not on
-            if on != self.held and (self.slow or self.held): self.held = on; self.press("minus" if on else "plus", 18); boot.time.speed, boot.time.at = 1.0, time.time()      # the waits of the tools: not by the speed measured while it stood still
+            if on != self.held and (self.slow or self.held): self.held = on; self.set(5 if on else 100); boot.time.speed, boot.time.at = 1.0, time.time()      # the waits of the tools: not by the speed measured while it stood still
 
     def act(self, ticks, speed):
         with self.lock:
             a = self.step(ticks, speed)
-            if a == "minus": self.press(a, self.presses + (0 if self.busy else 18)); self.held = not self.busy
-            if a == "plus": self.press(a, self.presses + (18 if self.held else 0)); self.held = False
+            if a == "minus": self.set(100 if self.busy else 5); self.held = not self.busy
+            if a == "plus": self.set(self.full); self.held = False
 
-    def press(self, way, times): _keys(dict(minus=109, plus=107)[way], times); print("pace:", way, times, file=sys.__stdout__, flush=True)      # not among what the player's code prints
+    def set(self, percent): _set_limit(percent); print("pace:", percent, file=sys.__stdout__, flush=True)      # not among what the player's code prints
 
     def step(self, ticks, speed):
-        """ticks: the sensors' own clock, which stands still while nothing listens. Gives the key to press: minus, plus or None."""
+        """ticks: the sensors' own clock, which stands still while nothing listens. Gives minus (a flight has begun), plus (it is over) or None."""
         if ticks is None: return None
         live = self.last is not None and ticks != self.last; self.quiet = 0 if live else self.quiet + 1; begun, self.last = self.last is not None, ticks
         if live and not self.slow: self.slow = True; self.first = False; return "minus"

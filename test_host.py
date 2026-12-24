@@ -203,16 +203,16 @@ ui.scan = lambda *a, **k: [dict(text="Would you like to give\nTogedemaru a nickn
 assert host.type_name("Bobbin")["outcome"] == "typed" and asked["yes"] and len(keys) == 7, (asked, keys)
 print("late keyboard ok")
 # the Ultra Wormhole is flown at the real speed: slower while the game listens to the motion sensors, and back again even after a swap of the tools in between
-def pace(ticks, speed=3.): p = host.Pace(450); assert p.presses == 70; return [p.step(t, speed) for t in ticks]
+def pace(ticks, speed=3.): p = host.Pace(450); return [p.step(t, speed) for t in ticks]
 assert pace([5, 5, 5, 5, 5]) == [None] * 5 and pace([5, 5, 6, 7, 7, 8, 8, 8, 8, 8]) == [None, None, "minus", None, None, None, None, None, "plus", None], pace([5, 5, 6, 7, 7, 8, 8, 8, 8, 8])
 assert pace([5, 5, 5, 5], 1.) == [None, None, "plus", None] and pace([5, 6, 7, None, None, 8, 8, 8, 8], 1.) == [None, "minus", None, None, None, None, None, None, "plus"], pace([5, 5, 5, 5], 1.)
-p = host.Pace(450); sent = []; p.press = lambda way, n: sent.append((way, n)); t = [0]
+p = host.Pace(450); sent = []; p.set = sent.append; t = [0]
 def fly(n): [(t.__setitem__(0, t[0] + 1), p.act(t[0], 1.)) for _ in range(n)]
 p.think(False); p.think(True); assert sent == []      # on foot nothing changes
-p.think(False); fly(3); p.think(True); fly(2); p.think(False); fly(2); p.think(True); p.think(True); [p.act(t[0], .1) for _ in range(4)]; p.think(False); assert sent == [("minus", 70), ("minus", 18), ("plus", 18), ("minus", 18), ("plus", 88)], sent
-sent.clear(); p.think(True); fly(2); p.think(False); assert sent == [("minus", 88), ("plus", 18)], sent      # the flight begins while it thinks
+p.think(False); fly(3); p.think(True); fly(2); p.think(False); fly(2); p.think(True); p.think(True); [p.act(t[0], .1) for _ in range(4)]; p.think(False); assert sent == [100, 5, 100, 5, 450], sent
+sent.clear(); p.think(True); fly(2); p.think(False); assert sent == [5, 100], sent      # the flight begins while it thinks
 sent.clear(); p.slow, p.held = True, True; host.R.pace = p; host._in_flight("see", lambda: sent.append("look"))(); host._in_flight("tilt", lambda x: sent.append("tilt"))(1)
 try: host._in_flight("stick", lambda: 1 / 0)()
 except ZeroDivisionError: pass
-assert sent == ["look", ("plus", 18), "tilt", ("minus", 18), ("plus", 18), ("minus", 18)], sent; host.R.pace = None      # time passes for what acts, not for a look, and stands still after an error too
+assert sent == ["look", 100, "tilt", 5, 100, 5], sent; host.R.pace = None      # time passes for what acts, not for a look, and stands still after an error too
 print("pace ok")
