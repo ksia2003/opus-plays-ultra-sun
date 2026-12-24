@@ -28,6 +28,7 @@ def say(name, args, result=None, team=(), place=None):
     if name in ("go", "walk_to", "stick"):
         if name == "stick" and o != "battle_started" and result is not None: return None
         return dict(k="nav", t="Walking", d=(place or "A new place") if o == "new_area" else WALK.get(o, ""))
+    if name == "tilt": return dict(k="nav", t="Steering", d="")
     if name == "talk":
         t = r.get("text") or []; n = t[0] if len(t) > 1 and len(t[0]) <= 14 and t[0][-1:] not in ".!?…," else ""
         return dict(k="talk", t=f"Talking to {n}" if n else "Talking to someone", d="Nobody answers" if o in ("no_reply", "nobody_there") else "")

@@ -67,6 +67,7 @@ Field
 - `fish()`: with the Fishing Rod, when the A mark is up at a fishing spot: casts once and reels in the moment something bites. `battle_started`, `picked_up`, `no_bite`, `too_late` or `no_fishing_spot_here`.
 - `area_map(reach=3500)`: attach a plan of the ground around you to the next input, including what is off screen. Black lines are walls, smaller z is up. Tall grass is not marked: look for it in the field picture, and pace well inside it rather than along its edge. In one place, one map is enough to plan several walks.
 - `stick(dx, dy, seconds, hold=None)`: push in a direction as seen on screen (dx right, dy up). For when pathfinding fails. `hold="B"` keeps a button down meanwhile, and `go(x, z, hold="B")` does the same: some Ride Pokémon dash or act only while B is held.
+- `tilt(dx, dy, seconds)`: tilt the system itself (dx right, dy up, each -1 to 1), for the few places steered by its motion sensors. It stays tilted for `seconds` and is level again afterwards.
 
 Dialogue
 - `advance()`: read on through messages. It stops at a choice (`choice`, `question`), your turn in battle (`battle`), or when you have control (`can_walk`), and returns everything it read as `log`. `can_walk` was tested by actually moving, so the event is over. `time` means it is still going: call it again. `other_screen` is a screen with nothing to read on through. After a long event a picture of its scenes comes along (#n = the scene after log line n).

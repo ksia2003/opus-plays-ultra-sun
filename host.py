@@ -3,7 +3,7 @@
 One request a line of JSON over localhost TCP. A request id is answered from memory when it is asked again, so a
 dropped connection never repeats a move.
 """
-import ast, base64, contextlib, ctypes, io, json, math, os, re, socketserver, subprocess, sys, threading, traceback
+import ast, base64, contextlib, ctypes, ctypes.wintypes, io, json, math, os, re, socketserver, struct, subprocess, sys, threading, traceback
 from PIL import Image, ImageChops, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
@@ -506,6 +506,41 @@ def stick(dx, dy, seconds=.5, hold=None):
     boot.inp(); time.sleep(.15); b = G.pos(); return dict(outcome="moved" if math.dist(a, b) > 5 else "did_not_move", pos=b.round().tolist())
 
 
+def _pane():
+    """The innermost window of the emulator the game is drawn in: it takes the right mouse button, held and dragged, for tilting the system."""
+    u = ctypes.windll.user32; W = ctypes.wintypes; T = ctypes.WINFUNCTYPE(ctypes.c_bool, W.HWND, W.LPARAM); top, kids = [], []
+    def name(h, l):
+        n = ctypes.create_unicode_buffer(200); u.GetWindowTextW(W.HWND(h), n, 200)
+        if n.value.startswith("Azahar") and "Pok" in n.value and u.IsWindowVisible(W.HWND(h)): top.append(h)
+        return True
+    def size(h, l):
+        r = W.RECT(); u.GetWindowRect(W.HWND(h), ctypes.byref(r))
+        if u.IsWindowVisible(W.HWND(h)) and r.bottom - r.top > 400: kids.append(h)
+        return True
+    u.EnumWindows(T(name), 0); top and u.EnumChildWindows(W.HWND(top[0]), T(size), 0); return kids[-1] if kids else None
+
+
+def _lean():
+    """What the motion sensor tells the game: (0, -512, 0) is level."""
+    d = boot.rd(0x10002108, 0x60); return struct.unpack_from("<3h", d, 0x20 + 6 * (struct.unpack_from("<I", d, 0x10)[0] % 8)) if d else (0, -512, 0)
+
+
+def _drag(h, m, keys, x, y): ctypes.windll.user32.PostMessageW(ctypes.wintypes.HWND(h), m, keys, y << 16 | x)
+
+
+def tilt(dx, dy, seconds=.5):
+    """Tilt the system: dx to the right, dy up, each -1 to 1. It is level again afterwards."""
+    dx, dy = (max(-1, min(1, float(v))) for v in (dx, dy)); h = _pane()
+    if not h: return dict(outcome="cannot_tilt")
+    try:
+        _drag(h, 0x204, 2, 500, 400); time.sleep(.02); _drag(h, 0x200, 2, 500 + round(60 * dx), 400 - round(60 * dy)); t0 = time.time(); lean = (0, -512, 0)
+        while time.time() - t0 < min(max(seconds, .15), 10):
+            boot._real.sleep(.03)
+            if time.time() - t0 > .12 and lean[1] == -512: lean = _lean()
+    finally: _drag(h, 0x205, 0, 500, 400)
+    return dict(outcome="tilted" if lean[1] != -512 or not (dx or dy) else "sensors_off", **({} if lean[1] != -512 or not (dx or dy) else {"why": "nothing listens to the motion sensors here"}))
+
+
 def screen():
     s = ui.scan(); same = {}
     for i in s: same[i["text"]] = same.get(i["text"], 0) + 1
@@ -702,7 +737,7 @@ def use_item(name, slot=None, times=1):
     return dict(outcome="refused", why=no) if no else menu.use_item(name, slot, times)
 
 
-COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, enter=enter, report_problem=report_problem, roto_loto=roto_loto, fish=fish, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
+COMMANDS = dict(go=go, walk_to=walk_to, talk=talk, pick_up=pick_up, enter=enter, report_problem=report_problem, roto_loto=roto_loto, fish=fish, advance=advance, choose=choose, tap_text=tap_text, tap=tap, press=press, stick=stick, tilt=tilt, screen=screen, type_name=type_name, see=see, area_map=area_map, wait=wait,
                 move=_act(fight.move), switch=_act(fight.switch), item=_act(fight.item), ball=_act(fight.ball), run=_act(fight.run),
                 use_item=use_item, teach=menu.teach, give_item=menu.give_item, take_held=menu.take_held, swap_party=menu.swap_party, ride=ride, fly=menu.fly, save_game=menu.save_game,
                 heal=heal, shop=town.shop, pc=pc, boxes=boxes, bag=bag, party=party, note_write=note_write, story=story, ask_chat=ask_chat, strategy_time=strategy_time, plan_write=plan_write)
