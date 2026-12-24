@@ -14,7 +14,7 @@ MESH = struct.pack("<I", 0x14120500)
 TRI = np.dtype([("v", "<f4", (3, 4)), ("n", "<f4", 4), ("a", "<u4", 2)])
 FOV = 1 / math.tan(math.radians(35) / 2)
 WALKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "walks")
-CELL, RADIUS = 30.0, 42.0          # grid pitch and clearance kept from walls
+CELL, RADIUS, LEVELS = 30.0, 42.0, 4          # grid pitch, clearance kept from walls, floors told apart above one spot
 JUNK = re.compile(r"^[\s０-９0-9あ：:／/+—l\n]*$")
 
 
@@ -112,6 +112,13 @@ class Ground:
         g.floor = np.concatenate([self.floor] + [a[0] for a in F]); g.kind = np.concatenate([self.kind] + [a[1] for a in F])
         s = np.concatenate([self.segs] + S); g.segs = s[np.hypot(s[:, 0] - s[:, 2], s[:, 1] - s[:, 3]) > 1]; return g
 
+    def this_room(self):
+        """This ground without the walls of rooms left behind, or None when there are none. The game leaves the last rooms lying in its memory (12-24: the altar's walls stood across
+        the ramp of Megalo Tower). The room we are in lies first there, and all walls of one map reach from the same depth to the same height."""
+        mine = (self.segs[:, 4:6].round() == self.segs[0, 4:6].round()).all(1) if len(self.segs) else np.ones(0, bool)
+        if mine.all(): return None
+        g = Ground.__new__(Ground); g.parts, g.floor, g.kind, g.segs = self.parts, self.floor, self.kind, self.segs[mine]; return g
+
     def ray(self, m, px, py):
         """World point of the floor seen at a top-screen pixel."""
         R = m[:, :3]; C = -R.T @ m[:, 3]; w = R.T @ np.array([(px - 200) / (FOV * 120), (120 - py) / (FOV * 120), -1.0])
@@ -122,7 +129,7 @@ class Ground:
 
     def grid(self, p, q, actors=(), pad=1500):
         x0, x1 = min(p[0], q[0]) - pad, max(p[0], q[0]) + pad; z0, z1 = min(p[2], q[2]) - pad, max(p[2], q[2]) + pad
-        nx, nz = int((x1 - x0) / CELL) + 1, int((z1 - z0) / CELL) + 1; H = np.full((nx, nz, 2), np.nan)
+        nx, nz = int((x1 - x0) / CELL) + 1, int((z1 - z0) / CELL) + 1; H = np.full((nx, nz, LEVELS), np.nan)
         for t in self.floor:
             i0, i1 = max(0, int((t[:, 0].min() - x0) / CELL)), min(nx - 1, int((t[:, 0].max() - x0) / CELL) + 1)
             j0, j1 = max(0, int((t[:, 2].min() - z0) / CELL)), min(nz - 1, int((t[:, 2].max() - z0) / CELL) + 1)
@@ -132,9 +139,11 @@ class Ground:
             if abs(d) < 1e-3: continue
             u = ((b[2]-c[2])*(X-c[0]) + (c[0]-b[0])*(Z-c[2])) / d; v = ((c[2]-a[2])*(X-c[0]) + (a[0]-c[0])*(Z-c[2])) / d
             k = (u >= -.02) & (v >= -.02) & (u + v <= 1.02); y = u*a[1] + v*b[1] + (1-u-v)*c[1]; h = H[i0:i1+1, j0:j1+1]
-            first = k & np.isnan(h[..., 0]); h[..., 0][first] = y[first]; second = k & ~first & (abs(h[..., 0] - y) > 60); h[..., 1][second] = y[second]
-        clear = np.full((nx, nz), 1e9); r = 2 * RADIUS
-        ymid = np.where(np.isnan(H[..., 0]), 1e9, H[..., 0])
+            left = k.copy()
+            for n in range(LEVELS):                    # floors one above the other: each a level of its own
+                new = left & np.isnan(h[..., n]); h[..., n][new] = y[new]; left &= ~new & (abs(h[..., n] - y) > 60)
+                if not left.any(): break
+        clear = np.full(H.shape, 1e9); r = 2 * RADIUS      # for every level its own walls: a ramp round a tower was measured by the walls of the ground under it (12-24, Megalo Tower)
         S = [(*s, 0) for s in self.segs] + [(a[0], a[2], a[0] + 1, a[2], a[1] - 50, a[1] + 100, 45) for a in actors]
         for ax, az, bx, bz, y0, y1, extra in S:
             i0, i1 = max(0, int((min(ax, bx) - r - extra - x0) / CELL)), min(nx - 1, int((max(ax, bx) + r + extra - x0) / CELL) + 1)
@@ -142,19 +151,20 @@ class Ground:
             if i1 < i0 or j1 < j0: continue
             X, Z = np.meshgrid(x0 + np.arange(i0, i1 + 1) * CELL, z0 + np.arange(j0, j1 + 1) * CELL, indexing="ij"); L = (bx-ax)**2 + (bz-az)**2
             t = np.clip(((X-ax)*(bx-ax) + (Z-az)*(bz-az)) / L, 0, 1); dist = np.hypot(X - ax - t*(bx-ax), Z - az - t*(bz-az)) - extra
-            y = ymid[i0:i1+1, j0:j1+1]; hit = (y1 > y + 8) & (y0 < y + 120); c = clear[i0:i1+1, j0:j1+1]; c[hit] = np.minimum(c[hit], dist[hit])
+            y = H[i0:i1+1, j0:j1+1]; hit = (y1 > y + 8) & (y0 < y + 120) & (dist < r)[..., None]
+            if hit.any(): c = clear[i0:i1+1, j0:j1+1]; c[hit] = np.minimum(c, dist[..., None])[hit]
         return x0, z0, H, clear
 
     def path(self, p, q, actors=(), pad=1500, least=.75):
         """A* over the floor; returns (points, reached). Falls back to the closest reachable spot."""
-        x0, z0, H, clear = self.grid(p, q, actors, pad); nx, nz = clear.shape
+        x0, z0, H, clear = self.grid(p, q, actors, pad); nx, nz, _ = clear.shape
         def near(pt):
             i, j = int(round((pt[0]-x0)/CELL)), int(round((pt[2]-z0)/CELL)); best = None
             for di in range(-4, 5):
                 for dj in range(-4, 5):
                     a, b = i + di, j + dj
                     if 0 <= a < nx and 0 <= b < nz and not np.isnan(H[a, b, 0]):
-                        L = int(np.nanargmin(abs(H[a, b] - pt[1]))); c = di*di + dj*dj + (20 if clear[a, b] < RADIUS * .6 else 0) + abs(H[a, b, L] - pt[1]) / 10
+                        L = int(np.nanargmin(abs(H[a, b] - pt[1]))); c = di*di + dj*dj + (20 if clear[a, b, L] < RADIUS * .6 else 0) + abs(H[a, b, L] - pt[1]) / 10
                         if best is None or c < best[0]: best = (c, (a, b, L))
             return best and best[1]
         s, g = near(p), near(q)
@@ -171,18 +181,18 @@ class Ground:
                 for dj in (-1, 0, 1):
                     a, b = n[0] + di, n[1] + dj
                     if not (di or dj) or not (0 <= a < nx and 0 <= b < nz): continue
-                    c = clear[a, b]
-                    if c < RADIUS * least and len(done) > 12: continue
-                    for L in (0, 1):
+                    for L in range(LEVELS):
                         y = H[a, b, L]
-                        if np.isnan(y) or abs(y - H[n]) > 45: continue
+                        if np.isnan(y): break
+                        c = clear[a, b, L]
+                        if abs(y - H[n]) > 45 or c < RADIUS * least and len(done) > 12: continue
                         w = cost[n] + math.hypot(di, dj) * (1 + max(0, 2*RADIUS - c) / RADIUS); m = (a, b, L)
                         if w < cost.get(m, 1e18): cost[m] = w; prev[m] = n; heapq.heappush(heap_, (w + h(m), m))
         out = [close]
         while out[-1] in prev: out.append(prev[out[-1]])
         out.reverse(); pts = [(x0 + a*CELL, H[a, b, L], z0 + b*CELL) for a, b, L in out]
         keep, i = [pts[0]], 0                      # straighten: skip points while the line stays clear
-        ok = lambda u, v: all((lambda a, b: not np.isnan(H[a, b, 0]) and clear[a, b] >= RADIUS)(int(round((u[0]+(v[0]-u[0])*t-x0)/CELL)), int(round((u[2]+(v[2]-u[2])*t-z0)/CELL))) for t in np.linspace(0, 1, max(2, int(math.hypot(v[0]-u[0], v[2]-u[2]) / 20))))
+        ok = lambda u, v: all((lambda a, b, y: any(abs(H[a, b, L] - y) < 90 and clear[a, b, L] >= RADIUS for L in range(LEVELS)))(int(round((u[0]+(v[0]-u[0])*t-x0)/CELL)), int(round((u[2]+(v[2]-u[2])*t-z0)/CELL)), u[1]+(v[1]-u[1])*t) for t in np.linspace(0, 1, max(2, int(math.hypot(v[0]-u[0], v[2]-u[2]) / 20))))
         while i < len(pts) - 1:
             j = min(len(pts) - 1, i + 25)
             while j > i + 1 and not ok(pts[i], pts[j]): j -= 1
@@ -421,6 +431,10 @@ class Game:
         if not ok and math.hypot(x - p[0], z - p[2]) > 1000 and (g := self.ground.with_memory(self.known.get(self.map, {}), p)):      # no way over the ground that is loaded: try with what we have walked past before
             more, ok2 = g.path(p, q, [f for i, f in actors(p) if i != skip], 3500)
             if ok2: pts, ok = more, True
+        ground = self.ground
+        if not ok and (g := self.ground.this_room()):
+            more, ok2 = g.path(p, q, people)
+            if ok2: pts, ok, ground = more, True, g
         if not ok:                                   # a gap narrower than we like to walk through is still a way (12-23, Route 12)
             more, ok2 = self.ground.path(p, q, people, least=.35)
             if ok2: pts, ok = more, True
@@ -430,8 +444,8 @@ class Game:
             snags.append((e[0] + 70 * self.aim[0], e[1], e[2] + 70 * self.aim[1])); a = self.aim; self._remember_snag(snags[-1])      # every one, also the last: a wall the plan does not show is learned piece by piece (12-24, Ancient Poni Path)
             w = self.follow([e, (e[0] - 90 * a[0], e[1], e[2] - 90 * a[1])], 1); e = pos()      # a step back first: hard against it every way out is blocked too
             if w in EVENT or not e.any(): r = w if w in EVENT else "scene_started"; break
-            more, way = self.ground.path(e, q, [f for i, f in actors(e) if i != skip] + snags + self._stuck_before(e, q, 40))
-            if not way: more, way = self.ground.path(e, q, [f for i, f in actors(e) if i != skip] + snags)
+            more, way = ground.path(e, q, [f for i, f in actors(e) if i != skip] + snags + self._stuck_before(e, q, 40))
+            if not way: more, way = ground.path(e, q, [f for i, f in actors(e) if i != skip] + snags)
             if len(more) < 2 or ok and not way: break
             stuck.append(snags[-1]); pts = pts + more; r = self.follow(more); e = pos()
             if r == "blocked" and len(stuck) > 1 and all(math.hypot(e[0] - s[0], e[2] - s[2]) < 200 for s in stuck): break      # twice round and still at the same spot: too narrow, not something to step past

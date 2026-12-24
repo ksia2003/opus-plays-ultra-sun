@@ -46,6 +46,14 @@ now, before = G.Ground(south + north), G.Ground(west + north + wall); a, b = np.
 assert now.path(a, b, pad=300)[1] is False; both = now.with_memory(before.parts, a, near=500); pts, ok = both.path(a, b, pad=2300); assert ok and min(q[0] for q in pts) < 400, pts
 assert len(both.segs) > len(now.segs) and now.with_memory(before.parts, np.array([1000., 0, 450.]), near=9000) is None and now.with_memory(now.parts, a) is None      # nothing remembered is trusted close by
 
+# a room left behind lies in memory still: its walls count only as long as there is a way with them; floors one above the other have each their own walls
+def upright(x0, z0, x1, z1, y0, y1):
+    t = np.zeros(2, G.TRI); t["v"] = [[[x0, y0, z0, 1], [x1, y0, z1, 1], [x0, y1, z0, 1]], [[x1, y0, z1, 1], [x1, y1, z1, 1], [x0, y1, z0, 1]]]; t["n"][:, 0] = 1; t["a"] = (0xFFFFFFFF, 0); return G.MESH + struct.pack("<I", 2) + t.tobytes()
+floor, own, left = mesh(0, 2000, 0, 1200), upright(1500, 0, 1500, 300, -100, 600), upright(1000, 0, 1000, 1200, -400, 800); a, b = np.array([200., 0, 600.]), np.array([1800., 0, 600.])
+g = G.Ground(floor + own + left); assert not g.path(a, b)[1] and g.this_room().path(a, b)[1] and len(g.this_room().segs) < len(g.segs) and G.Ground(floor + own).this_room() is None
+g = G.Ground(floor + own + upright(1000, 0, 1000, 1200, -100, 600)); assert g.this_room() is None and not g.path(a, b)[1]      # a wall of this room stays one
+g = G.Ground(mesh(0, 2000, 0, 1200, y=300.) + floor + upright(1000, 0, 1000, 1200, 0, 120)); assert g.path(a + (0, 300, 0), b + (0, 300, 0))[1] and not g.path(a, b)[1]      # above the wall, and before it
+
 # a snag the plan does not show is walked round; one we cannot get past, or the goal itself, is reported as before
 class Walk(G.Game):
     def __init__(self, rock, end=None): self.known = {}; self.map = (); self.foot = None; self.at = np.array([200., 0, 200.]); self.rock = rock; self.tries = 0; self.ground = G.Ground(mesh(0, 2000, 0, 1200))
@@ -63,6 +71,7 @@ def walk(rock, to=(1800, 200)):
     w = Walk(rock); G.pos = lambda: w.at.copy(); G.actors = lambda p=None: []; r = w.go(*to); return r["outcome"], w.tries
 assert walk([]) == ("arrived", 1) and walk([(1000, 200, 60)])[0] == "arrived" and walk([(1000, 200, 60)])[1] in (3, 5, 7), walk([(1000, 200, 60)])
 # where we were held up once, the next walk goes round at once; with no other way it is tried again as before; another way of travelling does not count it
+w = Walk([]); w.ground = G.Ground(floor + own + left); G.pos = lambda: w.at.copy(); G.actors = lambda p=None: []; assert w.go(1800, 600)["outcome"] == "arrived"
 w = Walk([(1000, 200, 60)]); G.pos = lambda: w.at.copy(); G.actors = lambda p=None: []; zn = G.zone_number; G.zone_number = lambda: 7; assert w.go(1800, 200)["outcome"] == "arrived" and w.tries > 1 and w.held_up
 w.tries = 0; r = w.go(200, 200); assert r["outcome"] == "arrived" and w.tries == 1, (r, w.tries)
 w.tries = 0; w.run = False; r = w.go(1800, 200); assert w.tries > 1, w.tries
