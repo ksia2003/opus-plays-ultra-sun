@@ -143,6 +143,7 @@ fight.press = lambda b, h=0: PRESSED.append(b); fight.Ear.learn = lambda self, s
 for words, moved in (("Dance, dance. ♪", True), ("You sure are strong~", True), ("Give a nickname to the caught Dewpider?", False)):
     PRESSED.clear(); near_.clear() if isinstance(near_, dict) else None; fight.look = lambda *a: [said(words)]; fight._resolve(None, 8); assert ("A" in PRESSED) == moved, (words, PRESSED)
 for words, pressed in (("Hapu is about to send in Flygon.", False), ("Hapu sent out Flygon.", True)): PRESSED.clear(); fight.look = lambda *a: [said(words)]; fight._resolve(None, 6); assert ("A" in PRESSED) == pressed, (words, PRESSED)      # the question after it comes by itself
+assert fight._share("Pelipper", [dict(name="Pelipper", hp=1, max_hp=160)]) == 1 / 48 and fight._share("Pelipper", [dict(name="Pelipper", hp=0, max_hp=160)]) == 0.0      # a sliver is not beaten (12-24)
 print("last words ok")
 # a Battle Royal as the game drew it on 12-23: three foes, one of them in a partner's place of the table, and the lower screen's words up in memory as in a double battle
 import importlib; importlib.reload(fight); fight.time = type("T", (), dict(time=staticmethod(lambda: clock[0]), sleep=staticmethod(lambda x: clock.__setitem__(0, clock[0] + x))))

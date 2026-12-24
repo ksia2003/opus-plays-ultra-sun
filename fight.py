@@ -136,7 +136,7 @@ def party_hp():
 
 def _share(name, theirs):
     """What is left of a foe, as finely as its bar shows. Twins with different HP cannot be told apart by name."""
-    v = {round(x["hp"] / x["max_hp"] * 48) / 48 for x in theirs if x["name"] == name and x["hp"]} or {0.0 for x in theirs if x["name"] == name}; return v.pop() if len(v) == 1 else "unknown"
+    v = {max(1, round(x["hp"] / x["max_hp"] * 48)) / 48 for x in theirs if x["name"] == name and x["hp"]} or {0.0 for x in theirs if x["name"] == name}; return v.pop() if len(v) == 1 else "unknown"
 
 
 def _bar(im, side):
